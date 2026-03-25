@@ -32,6 +32,7 @@ type Action struct {
 	ExecOnWebhook          []WebhookConfig  `koanf:"execOnWebhook"`
 	Triggers               []string         `koanf:"triggers"`
 	Exec                   []string         `koanf:"exec"`
+	ExecTool               *ExecToolConfig  `koanf:"execTool"`
 	ExecOnFileCreatedInDir []string         `koanf:"execOnFileCreatedInDir"`
 	Arguments              []ActionArgument `koanf:"arguments"`
 	ExecOnCron             []string         `koanf:"execOnCron"`
@@ -68,6 +69,13 @@ type ActionGroup struct {
 	Icon          string `koanf:"icon"`
 	MaxConcurrent int    `koanf:"maxConcurrent"`
 	QueueSize     int    `koanf:"queueSize"`
+}
+
+// ExecToolConfig hands an action to an external helper, olivetin-<name>. Config
+// is passed to the helper as it is, apart from templates in its string values.
+type ExecToolConfig struct {
+	Config map[string]any `koanf:"config"`
+	Name   string         `koanf:"name"`
 }
 
 // ActionArgument objects appear on Actions.

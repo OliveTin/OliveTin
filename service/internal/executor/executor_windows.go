@@ -9,8 +9,8 @@ import (
 	"os/exec"
 )
 
-func (e *Executor) Kill(execReq *InternalLogEntry) error {
-	return execReq.Process.Kill()
+func killProcess(process *os.Process) error {
+	return process.Kill()
 }
 
 func wrapCommandInShell(ctx context.Context, finalParsedCommand string) *exec.Cmd {

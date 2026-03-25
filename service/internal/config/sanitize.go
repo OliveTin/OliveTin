@@ -274,6 +274,8 @@ func (action *Action) sanitize(cfg *Config) {
 	action.OnClick = sanitizeOnClick(action.OnClick, cfg)
 	action.PopupOnStart = action.OnClick
 
+	sanitizeActionExecutionMode(action)
+
 	if action.MaxConcurrent < 1 {
 		action.MaxConcurrent = 1
 	}
@@ -283,6 +285,46 @@ func (action *Action) sanitize(cfg *Config) {
 	for idx := range action.Arguments {
 		action.Arguments[idx].sanitize(cfg, action)
 	}
+}
+
+func sanitizeActionExecutionMode(action *Action) {
+	prioritizeExecToolOverShellAndExec(action)
+	if len(action.Exec) > 0 && action.Shell != "" {
+		log.Warnf("Action %q has both shell and exec; using exec only", action.Title)
+		action.Shell = ""
+	}
+	clearIncompleteExecTool(action)
+}
+
+func prioritizeExecToolOverShellAndExec(action *Action) {
+	if !execToolIsFullyConfigured(action) {
+		return
+	}
+	if action.Shell == "" && len(action.Exec) == 0 {
+		return
+	}
+	log.Warnf("Action %q has both execTool and shell/exec; using execTool only", action.Title)
+	action.Shell = ""
+	action.Exec = nil
+}
+
+func execToolIsFullyConfigured(action *Action) bool {
+	t := action.ExecTool
+	if t == nil {
+		return false
+	}
+	if t.Name == "" {
+		return false
+	}
+	return t.Config != nil
+}
+
+func clearIncompleteExecTool(action *Action) {
+	if action.ExecTool == nil || (action.ExecTool.Name != "" && action.ExecTool.Config != nil) {
+		return
+	}
+	log.Warnf("Action %q has execTool with missing name or config; clearing execTool", action.Title)
+	action.ExecTool = nil
 }
 
 // pendingActionIssue is an issue about an action held in
