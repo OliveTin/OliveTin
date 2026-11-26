@@ -19,6 +19,13 @@ This affects you if a local user's `apiKey` or `password` uses `{{ .Env.VAR }}` 
 
 This affects you if an action has an `enabledExpression` and is also run by a schedule, a webhook, a trigger or a script, while its expression can be `false`. Those runs are now blocked. If the action should run then, remove its `enabledExpression`, or change the expression so it is `true` in that case. See xref:action_customization/enabledExpression.adoc#enforced-on-every-run[Enabled Expression].
 
+[#config-reload-from-scratch]
+=== Settings removed from the config now take effect when it reloads
+
+Before this release, when `config.yaml` was reloaded while OliveTin was running, settings that had been removed from the file could keep their old values until OliveTin restarted. This included API keys, passwords, ACL permissions and trusted-header settings. OliveTin now loads the whole configuration again on every reload, so a removed setting goes back to its default straight away.
+
+Upgrading restarts OliveTin, which already clears any old values. After that, removing a setting while OliveTin is running takes effect without a restart. Triggers set up at startup (`execOnCron`, `execOnCalendarFile` and `execOnFileCreatedInDir`) now run the current definition of their action, and stop running actions that have been removed. See xref:config.adoc#live-reload[Live reload].
+
 [#release-3000-23-0]
 == 3000.23.0
 

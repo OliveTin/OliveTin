@@ -44,6 +44,13 @@ For building up from here, look at the following resources;
 
 All configuration options are covered in the solution sections
 
+[#live-reload]
+== Live reload
+
+When `config.yaml` changes while OliveTin is running, OliveTin loads it again from scratch, together with any included config files. A setting you remove goes back to its default, and a user, API key, password, ACL permission or action that you remove stops working straight away, without a restart. If the new file cannot be loaded, OliveTin keeps the configuration it had and reports the problem on the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page.
+
+`execOnCron`, `execOnCalendarFile` and `execOnFileCreatedInDir` triggers are set up when OliveTin starts, so new or changed trigger schedules need a restart. Until then, existing triggers run the current definition of their action, and stop running an action that has been removed.
+
 [#config-list]
 == Core functionality
 
