@@ -1,6 +1,8 @@
 package httpservers
 
 import (
+	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -107,29 +109,58 @@ func shouldReloadThemeCss() bool {
 	return !customThemeCssRead
 }
 
-func loadThemeCssFromFile(filename string) []byte {
-	_, err := os.Stat(filename)
-	if err == nil {
-		css, err := os.ReadFile(filename)
+// Files under custom-webui come from themes and other content that operators
+// download, so they are read through an os.Root. Symlinks that stay inside
+// custom-webui keep working, but anything that resolves outside it is refused.
+func (s *webUIServer) openCustomWebuiRoot() (*os.Root, error) {
+	return os.OpenRoot(s.findCustomWebuiDir())
+}
 
-		if err != nil {
-			log.Tracef("Theme CSS file not read: %s", filename)
-			return nil
-		}
+func closeCustomWebuiRoot(root *os.Root) {
+	if err := root.Close(); err != nil {
+		log.Warnf("Could not close custom-webui directory: %v", err)
+	}
+}
 
-		return css
+// A path that escapes custom-webui is answered like a missing file, so that
+// requests cannot tell the two apart.
+type customWebuiFS struct {
+	fsys fs.FS
+}
+
+func (c customWebuiFS) Open(name string) (fs.File, error) {
+	file, err := c.fsys.Open(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Debugf("Refusing to serve custom-webui file %q: %v", name, err)
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
 
-	log.Tracef("Theme CSS file not found: %s", filename)
-	return nil
+	return file, err
+}
+
+func (s *webUIServer) loadThemeCss() []byte {
+	root, err := s.openCustomWebuiRoot()
+	if err != nil {
+		log.Warnf("Could not open custom-webui directory: %v", err)
+		return nil
+	}
+	defer closeCustomWebuiRoot(root)
+
+	themeCssFilename := path.Join("themes", s.cfg.ThemeName, "theme.css")
+
+	css, err := root.ReadFile(themeCssFilename)
+	if err != nil {
+		log.Tracef("Theme CSS file not read: %s: %v", themeCssFilename, err)
+		return nil
+	}
+
+	return css
 }
 
 func (s *webUIServer) generateThemeCss(w http.ResponseWriter, r *http.Request) {
-	themeCssFilename := path.Join(s.findCustomWebuiDir(), "themes", s.cfg.ThemeName, "theme.css")
-
 	if shouldReloadThemeCss() || s.cfg.ThemeCacheDisabled {
 		customThemeCssRead = true
-		customThemeCss = loadThemeCssFromFile(themeCssFilename)
+		customThemeCss = s.loadThemeCss()
 	}
 
 	w.Header().Add("Content-Type", "text/css")
@@ -143,12 +174,20 @@ func (s *webUIServer) generateThemeCss(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *webUIServer) handleCustomWebui() http.Handler {
-	root := http.Dir(s.findCustomWebuiDir())
-	fileServer := http.StripPrefix("/custom-webui/", http.FileServer(root))
-
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", webuiCacheControl)
+
+		root, err := s.openCustomWebuiRoot()
+		if err != nil {
+			log.Warnf("Could not open custom-webui directory: %v", err)
+			http.NotFound(w, r)
+			return
+		}
+		defer closeCustomWebuiRoot(root)
+
+		files := http.FS(customWebuiFS{fsys: root.FS()})
+		fileServer := http.StripPrefix("/custom-webui/", http.FileServer(files))
 		name := "/" + strings.TrimPrefix(r.URL.Path, "/custom-webui/")
-		serveFileWithContentETag(w, r, root, name, fileServer)
+		serveFileWithContentETag(w, r, files, name, fileServer)
 	})
 }

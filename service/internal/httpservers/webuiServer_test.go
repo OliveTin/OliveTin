@@ -48,6 +48,38 @@ func getWithHeader(t *testing.T, handler http.Handler, urlPath string, header st
 	return rec
 }
 
+func newCustomWebuiTestServer(t *testing.T) (*webUIServer, string) {
+	t.Helper()
+
+	configDir := t.TempDir()
+	themeDir := filepath.Join(configDir, "custom-webui", "themes", "example")
+	require.NoError(t, os.MkdirAll(themeDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(themeDir, "theme.css"), []byte("body {}"), 0o600))
+
+	outsideFile := filepath.Join(configDir, "config.yaml")
+	require.NoError(t, os.WriteFile(outsideFile, []byte("secret: value"), 0o600))
+
+	require.NoError(t, os.Symlink(outsideFile, filepath.Join(themeDir, "absolute-escape")))
+	require.NoError(t, os.Symlink("../../../config.yaml", filepath.Join(themeDir, "relative-escape")))
+	require.NoError(t, os.Symlink("theme.css", filepath.Join(themeDir, "inside-link.css")))
+
+	cfg := config.DefaultConfig()
+	cfg.SetDir(configDir)
+	cfg.ThemeName = "example"
+	cfg.ThemeCacheDisabled = true
+
+	return &webUIServer{cfg: cfg}, themeDir
+}
+
+func getCustomWebui(t *testing.T, s *webUIServer, urlPath string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	s.handleCustomWebui().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, urlPath, nil))
+
+	return rec
+}
+
 func writeFileWithModTime(t *testing.T, filename string, content string, modTime time.Time) {
 	t.Helper()
 
@@ -122,4 +154,44 @@ func TestHandleCustomWebuiRevalidatesByContent(t *testing.T) {
 
 	missing := getWithHeader(t, handler, "/custom-webui/icons/closed.svg", "", "")
 	assert.Equal(t, http.StatusNotFound, missing.Code)
+}
+
+func TestCustomWebuiServesFilesInsideDirectory(t *testing.T) {
+	t.Parallel()
+
+	s, _ := newCustomWebuiTestServer(t)
+
+	for _, urlPath := range []string{"/custom-webui/themes/example/theme.css", "/custom-webui/themes/example/inside-link.css"} {
+		rec := getCustomWebui(t, s, urlPath)
+
+		assert.Equal(t, http.StatusOK, rec.Code, urlPath)
+		assert.Equal(t, "body {}", rec.Body.String(), urlPath)
+		assert.Equal(t, "no-cache", rec.Header().Get("Cache-Control"), urlPath)
+	}
+}
+
+func TestCustomWebuiRefusesSymlinksOutsideDirectory(t *testing.T) {
+	t.Parallel()
+
+	s, _ := newCustomWebuiTestServer(t)
+
+	for _, urlPath := range []string{"/custom-webui/themes/example/absolute-escape", "/custom-webui/themes/example/relative-escape"} {
+		rec := getCustomWebui(t, s, urlPath)
+
+		assert.Equal(t, http.StatusNotFound, rec.Code, urlPath)
+		assert.NotContains(t, rec.Body.String(), "secret", urlPath)
+	}
+}
+
+func TestThemeCssRefusesSymlinkOutsideDirectory(t *testing.T) {
+	t.Parallel()
+
+	s, themeDir := newCustomWebuiTestServer(t)
+
+	assert.Equal(t, []byte("body {}"), s.loadThemeCss())
+
+	require.NoError(t, os.Remove(filepath.Join(themeDir, "theme.css")))
+	require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(themeDir))), "config.yaml"), filepath.Join(themeDir, "theme.css")))
+
+	assert.Nil(t, s.loadThemeCss())
 }
