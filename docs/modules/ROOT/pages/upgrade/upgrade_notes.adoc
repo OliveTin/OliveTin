@@ -26,6 +26,13 @@ Before this release, when `config.yaml` was reloaded while OliveTin was running,
 
 Upgrading restarts OliveTin, which already clears any old values. After that, removing a setting while OliveTin is running takes effect without a restart. Triggers set up at startup (`execOnCron`, `execOnCalendarFile` and `execOnFileCreatedInDir`) now run the current definition of their action, and stop running actions that have been removed. See xref:config.adoc#live-reload[Live reload].
 
+[#custom-webui-symlinks-confined]
+=== Files under `custom-webui` must stay inside `custom-webui`
+
+OliveTin no longer serves a file from `custom-webui/` if it resolves, through a symlink, to a location outside the `custom-webui` directory. This also applies to a theme's `theme.css`. Those requests now return 404, and the theme CSS is not loaded. Symlinks that point to somewhere else inside `custom-webui` still work, and so does making `custom-webui` itself a symlink.
+
+If you symlinked a theme, or files in a theme, from somewhere outside `custom-webui`, copy or move them into `custom-webui/themes/` instead.
+
 [#release-3000-23-0]
 == 3000.23.0
 
