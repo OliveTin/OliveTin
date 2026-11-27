@@ -1,11 +1,7 @@
 package api
 
 import (
-	"strconv"
-	"strings"
 	"time"
-
-	log "github.com/sirupsen/logrus"
 
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	acl "github.com/OliveTin/OliveTin/internal/acl"
@@ -135,50 +131,6 @@ func buildEffectivePolicy(policy *config.ConfigurationPolicy) *apiv1.EffectivePo
 	return ret
 }
 
-func evaluateEnabledExpression(action *config.Action, entity *entities.Entity) bool {
-	if action.EnabledExpression == "" {
-		return true
-	}
-
-	result := tpl.ParseTemplateOfActionBeforeExec(action.EnabledExpression, entity)
-	result = strings.TrimSpace(result)
-
-	if result == "" {
-		return false
-	}
-
-	if isTemplateError(result, action) {
-		return false
-	}
-
-	return evaluateResultValue(result)
-}
-
-func isTemplateError(result string, action *config.Action) bool {
-	if !strings.HasPrefix(result, "tpl ") || !strings.Contains(result, "error") {
-		return false
-	}
-
-	log.WithFields(log.Fields{
-		"actionTitle":       action.Title,
-		"enabledExpression": action.EnabledExpression,
-		"result":            result,
-	}).Warn("enabledExpression template evaluation failed, treating as disabled")
-	return true
-}
-
-func evaluateResultValue(result string) bool {
-	if strings.EqualFold(result, "true") {
-		return true
-	}
-
-	if num, err := strconv.Atoi(result); err == nil {
-		return num != 0
-	}
-
-	return false
-}
-
 func getDefaultArgumentValue(cfgArg config.ActionArgument, entity *entities.Entity) string {
 	defaultValue := cfgArg.Default
 
@@ -242,7 +194,7 @@ func buildAction(actionBinding *executor.ActionBinding, rr *DashboardRenderReque
 		BindingId:                binding.ID,
 		Title:                    tpl.ParseTemplateOfActionBeforeExec(action.Title, binding.Entity),
 		Icon:                     tpl.ParseTemplateOfActionBeforeExec(action.Icon, binding.Entity),
-		CanExec:                  acl.IsAllowedExec(rr.cfg, rr.AuthenticatedUser, action) && evaluateEnabledExpression(action, binding.Entity),
+		CanExec:                  acl.IsAllowedExec(rr.cfg, rr.AuthenticatedUser, action) && executor.IsActionEnabled(action, binding.Entity),
 		PopupOnStart:             action.OnClick,
 		Order:                    int32(binding.ConfigOrder),
 		Timeout:                  int32(action.Timeout),
