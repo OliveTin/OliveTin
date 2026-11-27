@@ -3,6 +3,15 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+== Next release (unreleased)
+
+[#local-user-env-template-disabled]
+=== Local user API keys and passwords from unset environment variables are now disabled
+
+A local user's `apiKey` or `password` written as `{{ .Env.VAR }}` used to fall back to the literal text of the template when `VAR` was not set in the environment of the OliveTin process. The credential is now disabled instead, OliveTin logs an error, and the Diagnostics page shows an `env_unset` error that names the user.
+
+This affects you if a local user's `apiKey` or `password` uses `{{ .Env.VAR }}` and that variable is not set, for example a container started without the `-e` option or a service started without its environment file. That API key or password stops working. Set the variable, and check the Diagnostics page after restarting. See xref:advanced_configuration/config_envs.adoc#local-user-credentials[Local user passwords and API keys].
+
 [#release-3000-23-0]
 == 3000.23.0
 

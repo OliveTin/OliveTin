@@ -25,6 +25,11 @@ file is reloaded. If you want to read environment variables at execution time in
 to use regular shell syntax, i.e., `$FOO` rather than `${{ FOO }}`. See xref:args/env.adoc[environment variables]
 for info on using environment variables in your actions.
 
+[#local-user-credentials]
+== Local user passwords and API keys
+
+The `password` and `apiKey` of a user in `authLocalUsers` can also use `{{ .Env.VAR }}`, for example `apiKey: "{{ .Env.OLIVETIN_AUTOMATION_KEY }}"`. These are expanded once, when the config is loaded. If the variable is not set, or the value is not a valid template, the credential is disabled: OliveTin logs an error and the Diagnostics page shows an `env_unset` error for that user. The text of the template is never used as the password or API key. See xref:security/api_keys.adoc[API keys].
+
 [#using-env-in-template-replacements]
 == Using .Env in template replacements
 
