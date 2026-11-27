@@ -104,3 +104,20 @@ func TestCheckUserFromLocalBearerApiKey_NoBearerPrefix(t *testing.T) {
 	ctx := &authpublic.AuthCheckingContext{Request: req, Config: cfg}
 	assert.Nil(t, checkUserFromLocalBearerApiKey(ctx))
 }
+
+func TestCheckUserFromLocalBearerApiKey_UnsetEnvTemplateIsNotAKey(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AuthLocalUsers.Enabled = true
+	cfg.AuthLocalUsers.Users = []*config.LocalUser{{
+		Username:  "automation",
+		Usergroup: "bots",
+		ApiKey:    "{{ .Env.OLIVETIN_TEST_UNSET_AUTOMATION_KEY }}",
+	}}
+	cfg.Sanitize()
+
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
+	req.Header.Set("Authorization", "Bearer {{ .Env.OLIVETIN_TEST_UNSET_AUTOMATION_KEY }}")
+
+	ctx := &authpublic.AuthCheckingContext{Request: req, Config: cfg}
+	assert.Nil(t, checkUserFromLocalBearerApiKey(ctx))
+}
