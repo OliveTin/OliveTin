@@ -62,6 +62,11 @@ func (interceptor *loginRequiredInterceptor) checkLoginRequired(procedure string
 	}
 
 	cfg := interceptor.api.cfg
+
+	if !cfg.AuthRequireGuestsToLogin {
+		return nil
+	}
+
 	user := auth.UserFromHeaders(header, procedure, cfg)
 
 	if user.MustLogIn(cfg) {
