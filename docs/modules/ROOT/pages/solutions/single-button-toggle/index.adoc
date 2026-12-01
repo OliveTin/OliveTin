@@ -3,7 +3,7 @@
 
 A single button toggle controls something that has two states, using just one action. Each press flips the state (unless the action is still running from a previous press, see <<how-it-works>>), and the button's icon changes to show the current state - a "closed" icon when the state is `closed`, and an "open" icon when the state is `open`.
 
-Unlike the xref:solutions/latching-toggle/index.adoc[Latching Toggle], which uses two interlocked actions, the button here is never disabled. It can always be pressed, and each completed execution does the opposite of the current state.
+Unlike the xref:solutions/latching-toggle/index.adoc[Latching Toggle], which uses two interlocked actions, the button here is never disabled. It can always be pressed, and each successful execution changes the state to the opposite of the current state.
 
 In OliveTin, the state is stored in an xref:entities/intro.adoc[entity file], which the action updates itself, and the icon is chosen with an xref:action_customization/icons.adoc[image icon] whose file name comes from the entity's state.
 

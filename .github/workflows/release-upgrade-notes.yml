@@ -50,7 +50,7 @@ jobs:
         run: |
           released_notes="${RUNNER_TEMP}/upgrade_notes_released.adoc"
           release_tags="$(git tag -l '3*.*.*' | grep -v -e '-' | sort -V)"
-          if ! grep -qxF -- "${RELEASE_TAG}" <<< "${release_tags}"; then
+          if [[ "${RELEASE_TAG}" == *$'\n'* ]] || ! grep -qxF -- "${RELEASE_TAG}" <<< "${release_tags}"; then
             echo "Tag ${RELEASE_TAG} does not exist or is not a stable 3k release tag."
             exit 1
           fi
