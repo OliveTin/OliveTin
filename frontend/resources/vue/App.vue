@@ -239,6 +239,7 @@ const availableLanguages = {
   en: 'English',
   'de-DE': 'Deutsch',
   'es-ES': 'Español',
+  'fr-FR': 'Français',
   'it-IT': 'Italiano',
   'zh-Hans-CN': '简体中文',
   'zh-Hant-TW': '繁體中文'
