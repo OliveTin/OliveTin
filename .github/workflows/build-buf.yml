@@ -24,8 +24,8 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: 'service/go.mod'
-          cache: true
-          cache-dependency-path: 'service/go.mod'
+          # buf does not build Go code; a cache saved here would be empty.
+          cache: false
 
       - uses: bufbuild/buf-action@v1.1.0
         with:
