@@ -29,6 +29,22 @@ func TestLoadLanguageFileRejectsWrongSchemaVersion(t *testing.T) {
 	}
 }
 
+func TestLoadLanguageFileRejectsNonIntegerSchemaVersion(t *testing.T) {
+	for _, schemaVersion := range []string{"1.5", "1.0", "\"1\"", "0x1", "[1]"} {
+		content := "schemaVersion: " + schemaVersion + "\ntranslations:\n  welcome: Hi\n"
+
+		if _, err := loadLanguageFile(writeLanguageFile(t, content)); err == nil {
+			t.Errorf("expected an error for schemaVersion %s", schemaVersion)
+		}
+	}
+}
+
+func TestLoadLanguageFileRejectsMissingSchemaVersion(t *testing.T) {
+	if _, err := loadLanguageFile(writeLanguageFile(t, "translations:\n  welcome: Hi\n")); err == nil {
+		t.Error("expected an error for a missing schemaVersion")
+	}
+}
+
 func TestLoadLanguageFileRejectsInvalidYaml(t *testing.T) {
 	if _, err := loadLanguageFile(writeLanguageFile(t, "schemaVersion: 1\ntranslations: [\n")); err == nil {
 		t.Error("expected an error for invalid YAML")
