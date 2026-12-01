@@ -3,7 +3,7 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. This page includes a summary of "Upgrade Notes" for breaking changes between releases.
 
-== Next release (unreleased)
+== 3000.23.0
 
 [#require-guests-to-login-all-api-calls]
 === `authRequireGuestsToLogin` now applies to every API call and ACL
