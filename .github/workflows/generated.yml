@@ -18,6 +18,7 @@ on:
       - 'service/Makefile'
       - 'service/tools.go'
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - next
     paths:
@@ -53,6 +54,10 @@ jobs:
           cache-dependency-path: |
             service/go.sum
             lang/go.sum
+
+      - name: Test language tool
+        run: go test ./...
+        working-directory: lang
 
       - name: Check generated sources
         run: make generated-check
