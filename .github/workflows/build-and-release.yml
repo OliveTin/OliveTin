@@ -100,6 +100,7 @@ jobs:
           cache: true
           # Keyed per workflow, as each builds different artifacts.
           cache-dependency-path: |
+            service/go.mod
             service/go.sum
             .github/workflows/build-and-release.yml
 
