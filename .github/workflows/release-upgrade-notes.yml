@@ -49,11 +49,12 @@ jobs:
       - name: Move released upgrade notes
         run: |
           released_notes="${RUNNER_TEMP}/upgrade_notes_released.adoc"
-          if ! git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" > /dev/null; then
-            echo "Tag ${RELEASE_TAG} does not exist."
+          release_tags="$(git tag -l '3*.*.*' | grep -v -e '-' | sort -V)"
+          if [[ "${RELEASE_TAG}" == *$'\n'* ]] || ! grep -qxF -- "${RELEASE_TAG}" <<< "${release_tags}"; then
+            echo "Tag ${RELEASE_TAG} does not exist or is not a stable 3k release tag."
             exit 1
           fi
-          git tag -l '3*.*.*' | grep -v -e '-' | sort -V | while read -r tag; do
+          while read -r tag; do
             if ! git show "refs/tags/${tag}:${NOTES_PATH}" > "${released_notes}" 2>/dev/null; then
               echo "Tag ${tag} has no ${NOTES_PATH}; skipping."
             else
@@ -62,7 +63,7 @@ jobs:
             if [ "${tag}" = "${RELEASE_TAG}" ]; then
               break
             fi
-          done
+          done <<< "${release_tags}"
 
       - name: Commit and push
         run: |

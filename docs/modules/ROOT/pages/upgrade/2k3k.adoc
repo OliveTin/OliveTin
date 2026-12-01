@@ -106,7 +106,7 @@ xref:install/container.adoc[More information about installing OliveTin in contai
 
 === What does GitHub "latest" point to?
 
-GitHub's "latest" release tag isn't super helpful. It currently points to the "release that was pushed last". So sometimes this will be 2k, and sometimes this will be 3k. We're trying to find a way to fix this.
+GitHub's "latest" release always points to the latest 3k release, because 2k releases are not marked as "latest". If you need the final 2k version in a script, see xref:upgrade/github_latest.adoc[Warning - GitHub Latest].
 
 == What are the changes I need to make to upgrade from OliveTin 2k to 3k?
 
