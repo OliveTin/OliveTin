@@ -53,11 +53,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Go
+        if: matrix.language == 'go'
         uses: actions/setup-go@v5
         with:
           go-version-file: 'service/go.mod'
           cache: true
-          cache-dependency-path: 'service/go.mod'
+          # Keyed per workflow, as each builds different artifacts.
+          cache-dependency-path: |
+            service/go.mod
+            service/go.sum
+            .github/workflows/codeql-analysis.yml
 
       - name: Setup Node
         if: matrix.language == 'javascript'
