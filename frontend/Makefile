@@ -14,7 +14,11 @@ unittests: deps
 clean:
 	$(call delete-files,dist)
 
-deps:
+# npm ci writes node_modules/.package-lock.json, so it only needs to run again
+# when package.json or the lockfile is newer than the last install.
+deps: node_modules/.package-lock.json
+
+node_modules/.package-lock.json: package.json package-lock.json
 	npm ci
 
 build:
