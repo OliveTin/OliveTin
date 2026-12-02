@@ -36,6 +36,10 @@ wait_for_stable_file() {
   done
 }
 
+# Read by the release footer in .goreleaser.yml.
+OLIVETIN_UPGRADE_WARNINGS="$(python3 -I "${REPO_ROOT}/scripts/release_upgrade_notes.py" --release-summary "${VERSION}" "${REPO_ROOT}/docs/modules/ROOT/pages/upgrade/upgrade_notes.adoc")"
+export OLIVETIN_UPGRADE_WARNINGS
+
 goreleaser release --clean --timeout "${TIMEOUT}" "$@" &
 goreleaser_pid=$!
 
