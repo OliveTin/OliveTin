@@ -6,7 +6,7 @@ before:
     - make windows-resources VERSION={{ .Version }}
 
 builds:
-  # id defaults to project_name (OliveTin) — required for notarize.macos defaults.
+  # id defaults to project_name (OliveTin).
   - skip: '{{ isEnvSet "GORELEASER_SKIP_BUILD" }}'
     env:
       - CGO_ENABLED=0
@@ -15,7 +15,6 @@ builds:
     dir: service
     goos:
       - linux
-      - darwin
       - freebsd
 
     goarch:
@@ -29,10 +28,23 @@ builds:
       - 6
       - 7
 
-    ignore:
-      - goos: darwin
-        goarch: arm # Mac does not work on [32bit] arm
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{ .CommitDate }}
 
+  # Built and archived unsigned, but excluded from the GitHub release upload.
+  # The sign-macos job signs/notarizes with quill and uploads them afterwards.
+  - id: darwin
+    skip: '{{ isEnvSet "GORELEASER_SKIP_BUILD" }}'
+    env:
+      - CGO_ENABLED=0
+    binary: OliveTin
+    main: .
+    dir: service
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{ .CommitDate }}
 
@@ -53,7 +65,8 @@ builds:
 
 checksum:
   name_template: 'checksums.txt'
-  # Exclude the windows archive; signed zip/MSI checksums are added after SignPath.
+  # Exclude the windows and darwin archives; their checksums are added by the
+  # sign-windows / sign-macos jobs once signed.
   ids:
     - default
     - openrc
@@ -102,6 +115,22 @@ archives:
   - id: default
     ids:
       - OliveTin
+    formats: tar.gz
+    files:
+      - config.yaml
+      - LICENSE
+      - README.md
+      - src: Dockerfile.singlearch
+        dst: Dockerfile
+      - examples/backupScript.sh
+      - webui
+      - var
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}{{ .Arm }}"
+    wrap_in_directory: true
+
+  - id: darwin
+    ids:
+      - darwin
     formats: tar.gz
     files:
       - config.yaml
@@ -224,25 +253,10 @@ nfpms:
       - src: var/manpage/OliveTin.1.gz
         dst: /usr/share/man/man1/OliveTin.1.gz
 
-# Sign and notarize darwin binaries via quill (no macOS runner required).
-# Skipped when MACOS_SIGN_P12 is unset so local/snapshot builds stay unsigned.
-notarize:
-  macos:
-    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
-      # Defaults to project_name when omitted; must match builds[].id (also project_name).
-      sign:
-        certificate: "{{.Env.MACOS_SIGN_P12}}"
-        password: "{{.Env.MACOS_SIGN_PASSWORD}}"
-      notarize:
-        issuer_id: "{{.Env.MACOS_NOTARY_ISSUER_ID}}"
-        key_id: "{{.Env.MACOS_NOTARY_KEY_ID}}"
-        key: "{{.Env.MACOS_NOTARY_KEY}}"
-        wait: true
-        # Apple rejects notary auth tokens with lifetimes over 20m.
-        timeout: 20m
-
 release:
-  # Publish immediately without Windows assets; sign-windows uploads signed zip/MSI later.
+  # Publish immediately without Windows/macOS assets; sign-windows and sign-macos
+  # upload the signed zip/MSI and darwin tarballs later, so a signing outage
+  # cannot block a release.
   draft: false
   # semantic-release's github plugin creates a draft release first (for issue comments);
   # adopt it and replace its placeholder notes rather than creating a second release.
