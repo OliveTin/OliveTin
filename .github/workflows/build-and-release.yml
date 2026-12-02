@@ -26,9 +26,10 @@ on:
       - 'var/sbom/**'
       - 'var/windows/**'
   workflow_dispatch:
+  # No tag trigger: semantic-release publishes from the main branch push and
+  # pushes the tag with CONTAINER_TOKEN, which would otherwise start a second
+  # run of the same commit that cannot publish anything.
   push:
-    tags:
-      - '*'
     branches:
       - main
       - next
