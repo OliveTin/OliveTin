@@ -2,14 +2,52 @@
 
 OliveTin signs release binaries on two platforms:
 
-* **macOS** — Developer ID + notarization via [quill](https://github.com/anchore/quill) inside GoReleaser (optional only when `MACOS_SIGN_P12` is unset).
+* **macOS** — Developer ID + notarization via [quill](https://github.com/anchore/quill) in a separate GitHub Actions job (signed darwin tarballs are uploaded after the release is published).
 * **Windows** — Authenticode via [SignPath Foundation](https://signpath.org/) in a separate GitHub Actions job (signed zip/MSI are uploaded after the release is published).
 
 ## macOS release signing
 
-Release builds can sign and notarize the `darwin` binaries using [quill](https://github.com/anchore/quill) via GoReleaser. This runs on the existing Linux CI runner; no macOS runner or Xcode is required.
+Release builds sign and notarize the `darwin` binaries using [quill](https://github.com/anchore/quill). This runs on a Linux CI runner; no macOS runner or Xcode is required.
 
-Signing is **optional** only when `MACOS_SIGN_P12` is unset — GoReleaser then skips macOS signing and publishes unsigned binaries. When `MACOS_SIGN_P12` is set, the companion macOS secrets below are required or the release fails.
+Like Windows signing, this happens **after** the release is published, so a problem on Apple's side cannot block a release:
+
+1. GoReleaser builds `OliveTin-darwin-{amd64,arm64}.tar.gz` unsigned and leaves them out of the GitHub release and `checksums.txt`. The `build` job uploads them as the `unsigned-darwin` workflow artifact.
+2. The `sign-macos` job checks the `.p12` chain, then signs and notarizes each binary with quill, repacks the tarballs and checks the designated requirement.
+3. The job uploads the signed tarballs to the release and adds their lines to `checksums.txt`.
+
+If `sign-macos` fails (for example an expired Apple agreement, a notary outage or a certificate problem), the release stays published without macOS assets. Fix the cause, then use **Re-run failed jobs** on that workflow run. The unsigned artifact must still be within its retention period.
+
+The signed files are uploaded before `checksums.txt`. If the `checksums.txt` upload still fails after retries, the job fails and the release holds the new files with an out-of-date manifest. A re-run updates the release's current `checksums.txt` and uploads it again. If the failed upload left the release with no `checksums.txt`, or with one GitHub has not marked as fully uploaded, the re-run rebuilds it from the sha256 digests GitHub records for each release asset.
+
+A re-run trusts a fully uploaded `checksums.txt`. It only adds or replaces lines for the files it signs, so it cannot restore entries for other assets that are missing from it.
+
+Rebuild the manifest by hand from the release's own files when a fully uploaded `checksums.txt` is missing entries for other assets, or when a release asset has no recorded digest (the rebuild then stops and the re-run fails). Then re-run the job.
+
+Before you start, make sure no `sign-windows` or `sign-macos` job is running or queued for the release. The manual commands are outside the jobs' concurrency group, so a job that updates `checksums.txt` while they run would have its lines overwritten.
+
+The commands run in a subshell that stops at the first error, so a failed download or hash never uploads a partial manifest. They also stop if any asset other than `checksums.txt` is not fully uploaded, because hashing a partial file would publish a checksum for the wrong bytes. Upload that asset again, or delete it with `gh release delete-asset`, then run the commands again. A signed file deleted here is uploaded again when you re-run the job that signed it: `sign-windows` for Windows files, `sign-macos` for macOS files.
+
+[source,bash]
+----
+(
+  set -euo pipefail
+  tag=<tag>
+  incomplete="$(gh release view "${tag}" --repo OliveTin/OliveTin --json assets \
+    --jq '.assets[] | select(.name != "checksums.txt" and .state != "uploaded") | .name')"
+  if [[ -n "${incomplete}" ]]; then
+    echo "Not fully uploaded: ${incomplete}" >&2
+    exit 1
+  fi
+  workdir="$(mktemp -d)"
+  mkdir "${workdir}/assets"
+  gh release download "${tag}" --repo OliveTin/OliveTin --dir "${workdir}/assets"
+  rm -f "${workdir}/assets/checksums.txt"
+  (cd "${workdir}/assets" && sha256sum -- *) > "${workdir}/checksums.txt"
+  gh release upload "${tag}" "${workdir}/checksums.txt" --repo OliveTin/OliveTin --clobber
+)
+----
+
+`sign-windows` and `sign-macos` share a concurrency group, so they never update `checksums.txt` at the same time.
 
 ### Prerequisites
 
@@ -99,7 +137,7 @@ In **Settings → Secrets and variables → Actions**, create:
 | `MACOS_NOTARY_KEY_ID` | Key ID from App Store Connect (e.g. `ABC123DEF4`) |
 | `MACOS_NOTARY_ISSUER_ID` | Issuer UUID from App Store Connect |
 
-All five must be present for signing to run. GoReleaser enables the step when `MACOS_SIGN_P12` is set; missing companion secrets will fail that release.
+All five must be present; `sign-macos` fails (without affecting the published release) if any are missing.
 
 ### Renewal
 
@@ -108,6 +146,7 @@ All five must be present for signing to run. GoReleaser enables the step when `M
 | Developer ID Application certificate | ~5 years | Create a new certificate in the Apple portal, export a new **full-chain** `.p12` (leaf + G2 intermediate + Apple Root CA), update `MACOS_SIGN_P12` and `MACOS_SIGN_PASSWORD`. |
 | App Store Connect API key | Does not expire, but can be revoked | Create a new key if compromised or lost; update `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and optionally `MACOS_NOTARY_ISSUER_ID`. |
 | Apple Developer Program | Annual subscription | Renew membership before it lapses; existing certificates stop working if the account is inactive. |
+| Apple Developer agreements | Re-issued by Apple from time to time | When Apple publishes an updated Program License Agreement, the Account Holder must accept it at https://developer.apple.com/account. Until then notarization fails with `403 FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`. |
 
 After updating secrets, the next release on `main` (via semantic-release) will use the new credentials automatically.
 
@@ -116,7 +155,7 @@ After updating secrets, the next release on `main` (via semantic-release) will u
 From any platform (no Mac required), check that quill did **not** emit the broken `certificate root[...]` designated requirement:
 
 ```sh
-go install github.com/anchore/quill/cmd/quill@latest
+go install github.com/anchore/quill/cmd/quill@v0.7.1
 quill describe OliveTin-darwin-arm64/OliveTin
 ```
 
@@ -134,11 +173,11 @@ spctl -a -vv -t execute OliveTin-darwin-arm64/OliveTin
 
 ### Configuration reference
 
-- GoReleaser: `notarize.macos` in link:https://github.com/OliveTin/OliveTin/blob/main/.goreleaser.yml[`.goreleaser.yml`]
-- CI secrets: link:https://github.com/OliveTin/OliveTin/blob/main/.github/workflows/build-and-release.yml[`.github/workflows/build-and-release.yml`] (`release` step)
+- GoReleaser: the `darwin` build and archive in link:https://github.com/OliveTin/OliveTin/blob/main/.goreleaser.yml[`.goreleaser.yml`]
+- CI job and secrets: link:https://github.com/OliveTin/OliveTin/blob/main/.github/workflows/build-and-release.yml[`.github/workflows/build-and-release.yml`] (`sign-macos` job)
+- Sign, notarize and upload: link:https://github.com/OliveTin/OliveTin/blob/main/var/macos/sign-and-publish.sh[`var/macos/sign-and-publish.sh`]
 - CI preflight (3-cert P12): link:https://github.com/OliveTin/OliveTin/blob/main/var/macos/verify-macos-sign-p12.sh[`var/macos/verify-macos-sign-p12.sh`]
 - CI post-sign check (designated requirement): link:https://github.com/OliveTin/OliveTin/blob/main/var/macos/verify-signed-darwin.sh[`var/macos/verify-signed-darwin.sh`]
-- link:https://goreleaser.com/customization/notarize/[GoReleaser notarization docs]
 
 ## Windows release signing (SignPath)
 
