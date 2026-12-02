@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Post-sign: fail if quill embedded the broken designated requirement
 # certificate root[field.1.2.840.113635.100.6.2.6] (missing Apple Root in P12).
+#
+# Usage: verify-signed-darwin.sh [archive-dir]   (default: dist/)
 set -euo pipefail
 
 if [[ -z "${MACOS_SIGN_P12:-}" ]]; then
@@ -10,14 +12,15 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-DIST_DIR="${REPO_ROOT}/dist"
+DIST_DIR="${1:-${REPO_ROOT}/dist}"
+QUILL_VERSION="${QUILL_VERSION:-v0.7.1}"
 
 BAD_REQ='certificate root\[field\.1\.2\.840\.113635\.100\.6\.2\.6\]'
 GOOD_REQ='certificate 1\[field\.1\.2\.840\.113635\.100\.6\.2\.6\]'
 
 if ! command -v quill >/dev/null 2>&1; then
   echo "Installing quill..."
-  go install github.com/anchore/quill/cmd/quill@latest
+  go install "github.com/anchore/quill/cmd/quill@${QUILL_VERSION}"
   export PATH="$(go env GOPATH)/bin:${PATH}"
 fi
 
@@ -51,7 +54,6 @@ for archive in "${archives[@]}"; do
     echo "Expected a Mach-O binary at ${binary}, got: $(file "${binary}")" >&2
     exit 1
   fi
-
 
   echo "Checking designated requirement in ${archive}..."
   describe_out="$(quill describe "${binary}")"
