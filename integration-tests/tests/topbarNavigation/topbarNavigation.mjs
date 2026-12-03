@@ -14,8 +14,11 @@ describe('config: sectionNavigationStyle topbar', function () {
   })
 
   after(async () => {
-    await webdriver.manage().window().setRect(originalWindowRect)
-    await runner.stop()
+    try {
+      await webdriver.manage().window().setRect(originalWindowRect)
+    } finally {
+      await runner.stop()
+    }
   })
 
   afterEach(function () {

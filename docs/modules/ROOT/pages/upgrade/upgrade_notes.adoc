@@ -1,9 +1,12 @@
 [#upgrade-notes]
 = Upgrade Notes
 
-OliveTin releases are published to GitHub, and the release notes are contained there. This page includes a summary of "Upgrade Notes" for breaking changes between releases.
+OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+[#release-3000-23-0]
 == 3000.23.0
+
+See the https://github.com/OliveTin/OliveTin/releases/tag/3000.23.0[3000.23.0 release notes on GitHub] for everything in this release.
 
 [#require-guests-to-login-all-api-calls]
 === `authRequireGuestsToLogin` now applies to every API call and ACL
@@ -84,7 +87,10 @@ Users logged in with trusted header authentication (`authHttpHeaderUsername`) no
 
 This affects you if something reads the provider from the `WhoAmI` or `Init` API for these users. Change it to expect `trusted-header`. It also affects you if a client sends a `provider: system` header to call `StartAction` or `StartActionAndWait` for an action that requires a justification, without sending one. Those calls now fail with "justification is required for this action", unless the action's justification template fills one in. Send a `justification` with these calls. `RestartAction` is not affected, because it always reuses the justification stored with the original run.
 
+[#release-2024-08-14]
 == 2024.08.14
+
+See the https://github.com/OliveTin/OliveTin/releases/tag/2024.08.14[2024.08.14 release notes on GitHub] for everything in this release.
 
 === Navigation change - Subpaths no longer supported
 
@@ -92,7 +98,10 @@ In the past, OliveTin supported subpaths in the URL, for example, `http://yourSe
 
 Therefore, OliveTin no longer supports subpaths in the URL. If you have been using OliveTin with a subpath, you will need to change your configuration to use a subdomain or a different port.
 
+[#release-2024-04-09]
 == 2024.04.09
+
+See the https://github.com/OliveTin/OliveTin/releases/tag/2024.04.09[2024.04.09 release notes on GitHub] for everything in this release.
 
 === Themes Directory (for theme users)
 

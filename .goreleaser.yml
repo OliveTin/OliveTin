@@ -276,7 +276,7 @@ release:
 
     ## Upgrade warnings, or breaking changes
 
-    - No such issues between the last release and this version.
+    {{ envOrDefault "OLIVETIN_UPGRADE_WARNINGS" "- No such issues between the last release and this version." }}
 
     ## Useful links
 
