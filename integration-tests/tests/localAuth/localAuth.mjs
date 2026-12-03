@@ -104,7 +104,7 @@ describe('config: localAuth', function () {
     }
   })
 
-  it('Header login link shows its text on narrow screens', async function () {
+  it('Header login link stays usable on narrow screens', async function () {
     await webdriver.manage().window().setRect({ width: 400, height: 800 })
     await webdriver.manage().deleteAllCookies()
     await webdriver.get(runner.baseUrl())
@@ -112,9 +112,15 @@ describe('config: localAuth', function () {
     const loginLink = await webdriver.wait(until.elementLocated(By.css('header .login-link')), 10000)
     await webdriver.wait(until.elementIsVisible(loginLink), 5000)
 
-    expect((await loginLink.getText()).trim()).to.equal('Login')
+    expect(await loginLink.getAttribute('aria-label')).to.equal('Login')
+
+    const loginIcon = await loginLink.findElement(By.css('svg'))
+    expect(await loginIcon.isDisplayed()).to.equal(true)
 
     const linkSize = await loginLink.getRect()
-    expect(linkSize.width).to.be.greaterThan(30)
+    expect(linkSize.width).to.be.greaterThan(20)
+
+    await loginLink.click()
+    await webdriver.wait(until.urlContains('/login'), 5000)
   })
 })

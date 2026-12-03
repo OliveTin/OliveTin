@@ -48,12 +48,3 @@ section.small {
 .sm-transparent-footer footer span {
 	background-color: transparent;
 }
-
-/*
- * Picocrank hides the header user button's text on narrow screens and keeps only
- * its icon. The login link has no icon, so it would be left as an empty, invisible
- * button, leaving users on phones with no way to log in.
- */
-header .header-actions .login-link span {
-	display: inline;
-}
