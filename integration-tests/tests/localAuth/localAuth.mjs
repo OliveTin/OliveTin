@@ -106,6 +106,7 @@ describe('config: localAuth', function () {
 
   it('Header login link shows its text on narrow screens', async function () {
     await webdriver.manage().window().setRect({ width: 400, height: 800 })
+    await webdriver.manage().deleteAllCookies()
     await webdriver.get(runner.baseUrl())
 
     const loginLink = await webdriver.wait(until.elementLocated(By.css('header .login-link')), 10000)
