@@ -335,6 +335,19 @@ func appendComponentIfNotNil(components *[]*apiv1.DashboardComponent, comp *apiv
 	}
 }
 
+func getDashboardItemComponents(subitem *config.DashboardComponent, rr *DashboardRenderRequest, entity *entities.Entity) []*apiv1.DashboardComponent {
+	if isEntityActionReferencedWithoutEntity(subitem, rr, entity) {
+		return buildLinksForEachEntityBinding(subitem, rr)
+	}
+
+	comp := getDashboardComponentOrNil(subitem, rr, entity)
+	if comp == nil {
+		return nil
+	}
+
+	return []*apiv1.DashboardComponent{comp}
+}
+
 func getDashboardComponentOrNil(subitem *config.DashboardComponent, rr *DashboardRenderRequest, entity *entities.Entity) *apiv1.DashboardComponent {
 	if len(subitem.Contents) == 0 && rr.findActionForEntity(subitem.Title, entity) == nil {
 		if !isAllowedType(subitem.Type) {
@@ -346,7 +359,7 @@ func getDashboardComponentOrNil(subitem *config.DashboardComponent, rr *Dashboar
 
 func processDashboardSubitemWithEntity(subitem *config.DashboardComponent, rr *DashboardRenderRequest, ret *[]*apiv1.DashboardComponent, rootFieldset *apiv1.DashboardComponent, entity *entities.Entity) {
 	if subitem.Type != "fieldset" {
-		appendComponentIfNotNil(&rootFieldset.Contents, getDashboardComponentOrNil(subitem, rr, entity))
+		rootFieldset.Contents = append(rootFieldset.Contents, getDashboardItemComponents(subitem, rr, entity)...)
 		return
 	}
 

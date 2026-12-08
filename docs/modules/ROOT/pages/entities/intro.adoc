@@ -62,6 +62,8 @@ entities:
 
 Entity Actions can only be used on xref:dashboards/intro.adoc[Dashboards].
 
+On a dashboard, put entity actions inside a fieldset that sets `entity:`, so that one fieldset is shown for each entity instance. If an entity action is listed outside such a fieldset (for example in a fieldset without `entity:`, or directly in the dashboard's contents), OliveTin shows one button for every entity instance, in entity key order.
+
 == What's Next?
 
 Now that you understand entities, here's how to use them effectively:
