@@ -23,6 +23,13 @@ test('an action key changes when its rendered title changes', () => {
   assert.notEqual(dashboardComponentKey(before), dashboardComponentKey(after))
 })
 
+test('binding ids and titles containing colons do not produce the same key', () => {
+  const first = { type: 'link', title: 'b:c', action: { bindingId: 'a' } }
+  const second = { type: 'link', title: 'c', action: { bindingId: 'a:b' } }
+
+  assert.notEqual(dashboardComponentKey(first), dashboardComponentKey(second))
+})
+
 test('items without a title fall back to their type', () => {
   assert.equal(dashboardComponentKey({ type: 'stdout-most-recent-execution' }), 'item:stdout-most-recent-execution')
 })

@@ -5,12 +5,13 @@
 // include the rendered title as well as the binding id: an entity action that
 // is expanded once per entity has a unique binding id, and ActionButton does
 // not update its title from props, so a templated title that changes (for
-// example "Open {{ .CurrentEntity.state }}") must remount the button.
+// example "Open {{ .CurrentEntity.state }}") must remount the button. The
+// pair is JSON encoded because binding ids and titles may contain ":".
 export function dashboardComponentKey (component) {
   const bindingId = component?.action?.bindingId
 
   if (bindingId) {
-    return 'action:' + bindingId + ':' + (component.title ?? '')
+    return 'action:' + JSON.stringify([bindingId, component.title ?? ''])
   }
 
   return 'item:' + (component?.title || component?.type || '')
