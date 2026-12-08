@@ -151,7 +151,7 @@ func buildLinksForEachEntityBinding(subitem *config.DashboardComponent, rr *Dash
 		}
 
 		if link := defaultDashboardComponentFromBinding(binding, rr); link != nil {
-			link.CssClass = subitem.CssClass
+			link.CssClass = tpl.ParseTemplateOfActionBeforeExec(subitem.CssClass, binding.Entity)
 			links = append(links, link)
 		}
 	}

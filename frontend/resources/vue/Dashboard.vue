@@ -114,7 +114,7 @@
         <fieldset :class="component.cssClass">
           <template
             v-for="subcomponent in component.contents"
-            :key="subcomponent.title || subcomponent.type"
+            :key="subcomponent.action?.bindingId || subcomponent.title || subcomponent.type"
           >
             <DashboardComponent :component="subcomponent" />
           </template>

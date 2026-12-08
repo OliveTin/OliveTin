@@ -41,13 +41,13 @@ func waterValveConfig(dashboardContents []*config.DashboardComponent) *config.Co
 	return cfg
 }
 
-func getDashboardForTest(t *testing.T, cfg *config.Config, title string) *apiv1.Dashboard {
+func getConfigDashboardForTest(t *testing.T, cfg *config.Config) *apiv1.Dashboard {
 	t.Helper()
 
 	ts, client := getNewTestServerAndClient(cfg)
 	t.Cleanup(ts.Close)
 
-	resp, err := client.GetDashboard(context.Background(), connect.NewRequest(&apiv1.GetDashboardRequest{Title: title}))
+	resp, err := client.GetDashboard(context.Background(), connect.NewRequest(&apiv1.GetDashboardRequest{Title: "config"}))
 	require.NoError(t, err)
 
 	return resp.Msg.Dashboard
@@ -81,7 +81,7 @@ func TestEntityActionsInNonEntityFieldsetAreRenderedForEachEntity(t *testing.T) 
 		},
 	})
 
-	dashboard := getDashboardForTest(t, cfg, "config")
+	dashboard := getConfigDashboardForTest(t, cfg)
 	require.NotNil(t, dashboard)
 
 	links := collectLinks(dashboard.Contents)
@@ -100,11 +100,42 @@ func TestEntityActionsAsLooseDashboardItemsAreRenderedForEachEntity(t *testing.T
 		{Title: "Open valve"},
 	})
 
-	dashboard := getDashboardForTest(t, cfg, "config")
+	dashboard := getConfigDashboardForTest(t, cfg)
 	require.NotNil(t, dashboard)
 
 	links := collectLinks(dashboard.Contents)
 	require.Len(t, links, 2)
 	assert.Equal(t, "1", links[0].EntityKey)
 	assert.Equal(t, "2", links[1].EntityKey)
+}
+
+func TestEntityActionsOutsideEntityFieldsetEvaluateCssClassPerEntity(t *testing.T) {
+	setupWaterValveEntities(t, "garden")
+
+	cfg := waterValveConfig([]*config.DashboardComponent{
+		{Title: "Open valve", CssClass: "valve-{{ water_valve.state }}"},
+	})
+
+	dashboard := getConfigDashboardForTest(t, cfg)
+	require.NotNil(t, dashboard)
+
+	links := collectLinks(dashboard.Contents)
+	require.Len(t, links, 1)
+	assert.Equal(t, "valve-closed", links[0].CssClass)
+}
+
+func TestEntityActionsOutsideEntityFieldsetHaveUniqueBindingIds(t *testing.T) {
+	setupWaterValveEntities(t, "1", "2")
+
+	cfg := waterValveConfig([]*config.DashboardComponent{
+		{Title: "Open valve"},
+	})
+
+	dashboard := getConfigDashboardForTest(t, cfg)
+	require.NotNil(t, dashboard)
+
+	links := collectLinks(dashboard.Contents)
+	require.Len(t, links, 2)
+	assert.NotEmpty(t, links[0].Action.BindingId)
+	assert.NotEqual(t, links[0].Action.BindingId, links[1].Action.BindingId)
 }

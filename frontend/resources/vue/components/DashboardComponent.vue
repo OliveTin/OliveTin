@@ -24,7 +24,7 @@
   <template v-else-if="component.type == 'fieldset'">
     <template
       v-for="subcomponent in component.contents"
-      :key="subcomponent.title"
+      :key="subcomponent.action?.bindingId || subcomponent.title"
     >
       <DashboardComponent :component="subcomponent" />
     </template>
