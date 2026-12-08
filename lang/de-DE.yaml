@@ -15,6 +15,7 @@ translations:
   disconnected-banner-suffix-reconnecting: " seit {disconnectedSince}. Verbindungsversuch…"
   login-button: Login
   raise-issue: Ein Problem melden auf GitHub
+  new-version-available: "Eine neue Version ist verfügbar: {version}"
   docs: Dokumentation
   logs.title: Protokolle
   logs.page-description: Dies ist eine Liste von Protokollen von Aktionen, die ausgeführt wurden. Sie können die Liste nach Aktionstitel filtern.

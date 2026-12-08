@@ -81,6 +81,7 @@
     "nav.entities": "实体",
     "nav.logs": "日志",
     "nav.system": "系统",
+    "new-version-available": "有新版本可用：{version}",
     "raise-issue": "在 GitHub 上报告问题",
     "reconnecting": "正在重新连接…",
     "return-to-index": "返回首页",

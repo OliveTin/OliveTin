@@ -16,6 +16,7 @@ translations:
   disconnected-banner-suffix-reconnecting: " dalle {disconnectedSince}. Tentativo di connessione…"
   login-button: Login
   raise-issue: Segnala un problema su GitHub
+  new-version-available: "È disponibile una nuova versione: {version}"
   logs.title: Registri
   logs.page-description: Questa è una lista di registri delle azioni che sono state eseguite. Puoi filtrare la lista per titolo dell'azione.
   logs.filter-placeholder: Filtra i registri (es. !Update o Status != Completed)

@@ -15,6 +15,7 @@ translations:
   disconnected-banner-suffix-reconnecting: "自 {disconnectedSince}。正在尝试重连…"
   login-button: 登录
   raise-issue: 在 GitHub 上报告问题
+  new-version-available: 有新版本可用：{version}
   docs: 文档
   logs.title: 日志
   logs.page-description: 这是一个动作执行日志列表。您可以按动作标题过滤列表。
