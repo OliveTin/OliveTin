@@ -114,7 +114,7 @@
         <fieldset :class="component.cssClass">
           <template
             v-for="subcomponent in component.contents"
-            :key="subcomponent.action?.bindingId || subcomponent.title || subcomponent.type"
+            :key="dashboardComponentKey(subcomponent)"
           >
             <DashboardComponent :component="subcomponent" />
           </template>
@@ -126,6 +126,7 @@
 
 <script setup>
 import DashboardComponent from './components/DashboardComponent.vue'
+import { dashboardComponentKey } from './components/dashboardComponentKey.mjs'
 import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { HugeiconsIcon } from '@hugeicons/vue'
