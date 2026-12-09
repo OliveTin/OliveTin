@@ -94,13 +94,13 @@
           >{{ currentThemeName }}</a>
         </span>
       </p>
-      <p v-if="showVersionNumber">
+      <p v-if="availableVersion">
         <a
           id="available-version"
-          href="http://olivetin.app"
+          :href="releaseUrlForVersion(availableVersion)"
           target="_blank"
-          hidden
-        >?</a>
+          rel="noopener noreferrer"
+        >{{ t('new-version-available', { version: availableVersion }) }}</a>
       </p>
     </template>
   </AppShell>
@@ -193,6 +193,7 @@ import { useI18n } from 'vue-i18n'
 import { ensureLocaleMessages, resolveBrowserLocale } from './i18n.js'
 import { searchIndexItems, clearSearchIndex, indexSystemNavigation, indexSearchHints, indexRootDashboardEntries } from './stores/searchIndex.js'
 import { applyThemeStyles } from './utils/themeLoader.js'
+import { newVersionToShow, releaseUrlForVersion } from './utils/availableVersion.js'
 const { t } = useI18n()
 
 const router = useRouter()
@@ -214,6 +215,7 @@ const showNavigation = ref(true)
 const showLogs = ref(true)
 const showDiagnostics = ref(true)
 const showVersionNumber = ref(true)
+const availableVersion = ref('')
 const showLoginLink = ref(true)
 const sectionNavigationStyle = ref('sidebar')
 const loginRequired = ref(false)
@@ -317,6 +319,7 @@ async function updateHeaderFromInit () {
   showLogs.value = window.initResponse.showLogList
   showDiagnostics.value = window.initResponse.showDiagnostics
   showVersionNumber.value = window.initResponse.effectivePolicy?.showVersionNumber ?? true
+  availableVersion.value = newVersionToShow(window.initResponse)
   sectionNavigationStyle.value = window.initResponse.sectionNavigationStyle || 'sidebar'
   availableThemes.value = window.initResponse.availableThemes || []
 

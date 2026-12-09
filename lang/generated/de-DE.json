@@ -81,6 +81,7 @@
     "nav.entities": "Entitäten",
     "nav.logs": "Protokolle",
     "nav.system": "System",
+    "new-version-available": "Eine neue Version ist verfügbar: {version}",
     "raise-issue": "Ein Problem melden auf GitHub",
     "reconnecting": "Verbinde erneut…",
     "return-to-index": "Zurück zur Startseite",

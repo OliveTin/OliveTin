@@ -3,6 +3,7 @@ translations:
   welcome: 歡迎使用 OliveTin
   docs: 官方文件
   raise-issue: 在 GitHub 上建立 Issue
+  new-version-available: 有新版本可用：{version}
   nav.actions: 動作
   nav.logs: 日誌
   nav.entities: 實體
