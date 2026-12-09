@@ -24,7 +24,7 @@
   <template v-else-if="component.type == 'fieldset'">
     <template
       v-for="subcomponent in component.contents"
-      :key="subcomponent.title"
+      :key="dashboardComponentKey(subcomponent)"
     >
       <DashboardComponent :component="subcomponent" />
     </template>
@@ -41,6 +41,7 @@ import ActionButton from '../ActionButton.vue'
 import DashboardComponentMostRecentExecution from './DashboardComponentMostRecentExecution.vue'
 import DashboardComponentDirectory from './DashboardComponentDirectory.vue'
 import DashboardComponentDisplay from './DashboardComponentDisplay.vue'
+import { dashboardComponentKey } from './dashboardComponentKey.mjs'
 
 defineProps({
   component: {
