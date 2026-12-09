@@ -1125,9 +1125,13 @@ func notifyListenersFinished(req *ExecutionRequest) {
 	}
 }
 
+// Listeners get a copy because a queued request's entry is updated by the
+// queue on another goroutine while listeners may still be reading it.
 func notifyListenersStarted(req *ExecutionRequest) {
+	entry := req.LogEntry()
+
 	for _, listener := range req.executor.copyListeners() {
-		listener.OnExecutionStarted(req.logEntry)
+		listener.OnExecutionStarted(entry)
 	}
 }
 
