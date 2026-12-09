@@ -1,46 +1,53 @@
 package executor
 
 import (
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
-	config "github.com/OliveTin/OliveTin/internal/config"
 	"github.com/OliveTin/OliveTin/internal/auth"
+	config "github.com/OliveTin/OliveTin/internal/config"
 )
 
-// slowStartedListener reads the entry it is given after the queue has had time
-// to start the queued execution, which is when the executor updates that
-// execution's log entry from another goroutine.
-type slowStartedListener struct {
-	mu          sync.Mutex
-	queuedSeen  []bool
-	readerDelay time.Duration
+// queuedEntryRecorder keeps the entry it is given when one action is queued, so
+// the test can read it again after the queue has started that action.
+type queuedEntryRecorder struct {
+	actionTitle string
+	received    chan struct{}
+	once        sync.Once
+	entry       *InternalLogEntry
 }
 
-func (l *slowStartedListener) OnExecutionStarted(entry *InternalLogEntry) {
-	time.Sleep(l.readerDelay)
+func (r *queuedEntryRecorder) OnExecutionStarted(entry *InternalLogEntry) {
+	if entry.ActionTitle != r.actionTitle || !entry.Queued {
+		return
+	}
 
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	l.queuedSeen = append(l.queuedSeen, entry.Queued)
+	r.once.Do(func() {
+		r.entry = entry
+		close(r.received)
+	})
 }
 
-func (l *slowStartedListener) OnExecutionFinished(_ *InternalLogEntry) {}
+func (r *queuedEntryRecorder) OnExecutionFinished(_ *InternalLogEntry) {}
 
-func (l *slowStartedListener) OnOutputChunk(_ []byte, _ string) {}
+func (r *queuedEntryRecorder) OnOutputChunk(_ []byte, _ string) {}
 
-func (l *slowStartedListener) OnActionMapRebuilt() {}
+func (r *queuedEntryRecorder) OnActionMapRebuilt() {}
 
 func TestStartedListenersReceiveEntryThatIsNotChangedByTheQueue(t *testing.T) {
 	t.Parallel()
 
+	releaseFile := filepath.Join(t.TempDir(), "release")
+
 	holdAction := &config.Action{
 		Title:  "Hold listener group",
-		Shell:  "sleep 0.2",
+		Shell:  "until [ -f '" + releaseFile + "' ]; do sleep 0.02; done",
 		Groups: []string{"listeners"},
 	}
 	queuedAction := &config.Action{
@@ -56,8 +63,8 @@ func TestStartedListenersReceiveEntryThatIsNotChangedByTheQueue(t *testing.T) {
 		},
 	)
 
-	listener := &slowStartedListener{readerDelay: 600 * time.Millisecond}
-	e.AddListener(listener)
+	recorder := &queuedEntryRecorder{actionTitle: queuedAction.Title, received: make(chan struct{})}
+	e.AddListener(recorder)
 
 	wgHold, trackingHold := e.ExecRequest(&ExecutionRequest{
 		Binding:           e.FindBindingWithNoEntity(holdAction),
@@ -67,17 +74,26 @@ func TestStartedListenersReceiveEntryThatIsNotChangedByTheQueue(t *testing.T) {
 
 	waitUntilExecutionStarted(t, e, trackingHold)
 
-	wgQueued, _ := e.ExecRequest(&ExecutionRequest{
+	wgQueued, trackingQueued := e.ExecRequest(&ExecutionRequest{
 		Binding:           e.FindBindingWithNoEntity(queuedAction),
 		Cfg:               cfg,
 		AuthenticatedUser: auth.UserFromSystem(cfg, "testuser"),
 	})
 
+	select {
+	case <-recorder.received:
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "the queued action was never notified to listeners")
+	}
+
+	require.NoError(t, os.WriteFile(releaseFile, nil, 0o600))
+
 	wgHold.Wait()
 	wgQueued.Wait()
 
-	listener.mu.Lock()
-	defer listener.mu.Unlock()
+	snapshot, ok := e.SnapshotLog(trackingQueued)
+	require.True(t, ok)
+	require.False(t, snapshot.Queued, "the queued action should have left the queue")
 
-	assert.Contains(t, listener.queuedSeen, true, "the queued notification should still say queued when the listener reads it")
+	assert.True(t, recorder.entry.Queued, "the entry given to listeners when queued should still say queued")
 }
