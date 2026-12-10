@@ -127,13 +127,17 @@ These labels say where the fix is in the release pipeline. They are the
 
 ## Known gaps and caveats
 
-- **After `progress: *`, responsibility stops toggling.** Both progress steps
-  remove the `waiting-on-*` labels, and the Issue Responsibility workflow only
-  swaps an existing label; it never adds one to an issue that has none. So when
-  the requestor replies to the "please re-test" comment, nothing marks the
-  issue `waiting-on-developer`. Watch issues labelled
+- **After `progress: *`, responsibility stops toggling.** `progress: next-release`
+  removes every `waiting-on-*` label. The release step only removes
+  `waiting-on-developer`, and does not add `waiting-on-requestor`. The Issue
+  Responsibility workflow only swaps an existing label; it never adds one to an
+  issue that has none. So in the usual flow the issue has no `waiting-on-*`
+  label after release, and when the requestor replies to the "please re-test"
+  comment, nothing marks the issue `waiting-on-developer`. Watch issues labelled
   `progress: need-feedback-after-release` for replies, or add
-  `waiting-on-developer` by hand.
+  `waiting-on-developer` by hand. (If `waiting-on-requestor` was added by hand
+  after `progress: next-release`, it survives the release step, and a requestor
+  reply swaps it as usual.)
 - **`close-if-no-reply-timeout` is not cleared by a reply.** Neither piece of
   automation removes it when the requestor answers. Remove it by hand if the
   reply shows the issue is not fixed.
