@@ -420,11 +420,14 @@ func shouldReportEntityEmpty(cfg *config.Config, action *config.Action) bool {
 }
 
 func entityEmptyLoadGatePassed(cfg *config.Config, entityName string) bool {
-	// Avoid startup false positives: entity files load after the first action-map rebuild.
-	if entityTypeConfigured(cfg, entityName) && !entities.HasEntityLoadAttempted(entityName) {
-		return false
-	}
-	return true
+	return !EntityLoadPending(cfg, entityName)
+}
+
+// EntityLoadPending reports whether an entity type is configured but its file has
+// not been loaded yet. Entity files load after the first action-map rebuild, so
+// checks that depend on entity values wait until then to avoid startup false positives.
+func EntityLoadPending(cfg *config.Config, entityName string) bool {
+	return entityTypeConfigured(cfg, entityName) && !entities.HasEntityLoadAttempted(entityName)
 }
 
 func entityTypeConfigured(cfg *config.Config, entityName string) bool {

@@ -48,17 +48,20 @@ func validateArgumentDefaults(cfg *config.Config) []configissues.Issue {
 	}
 	out := make([]configissues.Issue, 0)
 	for _, action := range cfg.Actions {
-		out = append(out, validateActionArgumentDefaults(action)...)
+		out = append(out, validateActionArgumentDefaults(cfg, action)...)
 	}
 	return out
 }
 
-func validateActionArgumentDefaults(action *config.Action) []configissues.Issue {
+func validateActionArgumentDefaults(cfg *config.Config, action *config.Action) []configissues.Issue {
 	if action == nil {
 		return nil
 	}
 	out := make([]configissues.Issue, 0)
 	for i := range action.Arguments {
+		if configcheck.EntityLoadPending(cfg, action.Arguments[i].Entity) {
+			continue
+		}
 		if issue := validateArgumentDefault(action, &action.Arguments[i]); issue != nil {
 			out = append(out, *issue)
 		}

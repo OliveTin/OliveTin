@@ -50,7 +50,32 @@ func SyncEntityFileWatchers(cfg *config.Config) {
 	defer reconcileMu.Unlock()
 
 	baseDir := ResolveEntitiesBaseDir(cfg.GetDir())
-	reconcileEntityWatchers(desiredEntityWatchers(baseDir, cfg.Entities))
+	desired := desiredEntityWatchers(baseDir, cfg.Entities)
+	markEntityTypesWithoutWatcher(cfg.Entities, desired)
+	reconcileEntityWatchers(desired)
+}
+
+// Watchers are keyed by file path, so when two entity types name the same file only
+// one of them is loaded. The others are marked as attempted, so checks that wait for
+// entity data report the missing data instead of waiting for a load that never comes.
+func markEntityTypesWithoutWatcher(entityFiles []*config.EntityFile, desired map[string]entityWatchBinding) {
+	watched := make(map[string]struct{}, len(desired))
+	for _, binding := range desired {
+		watched[binding.entityName] = struct{}{}
+	}
+
+	for _, ef := range entityFiles {
+		if _, ok := watched[ef.Name]; ok {
+			continue
+		}
+
+		log.WithFields(log.Fields{
+			"entityName": ef.Name,
+			"entityFile": ef.File,
+		}).Warnf("Entity type is not loaded because its file is already used by another entity type")
+
+		MarkEntityLoadAttempted(ef.Name)
+	}
 }
 
 // ResolveEntitiesBaseDir returns the directory used to resolve relative entity file paths.
@@ -153,6 +178,9 @@ func ensureEntityFileWatcher(path string, binding entityWatchBinding) {
 		watchedMu.Lock()
 		delete(watchedBindings, path)
 		watchedMu.Unlock()
+		// Still load the file, without live reload, so the entity data is available and
+		// checks waiting for this entity type are not left pending.
+		loadEntityFile(path, binding.entityName)
 		return
 	}
 
