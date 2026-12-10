@@ -200,6 +200,24 @@ Ways to run an action that requires a justification without giving one. Not acce
 
 ---
 
+## Theme installer clones into the served `custom-webui` directory
+
+**Canonical:** [GHSA-88r5-pjqv-x97h](https://github.com/OliveTin/OliveTin/security/advisories/GHSA-88r5-pjqv-x97h) — reporter **ashish-bhangale** (2026-10-22)
+
+Before 3000.23.0, the shipped example "Get OliveTin Theme" action was guest-runnable, and it clones a caller-chosen repository into `custom-webui/themes/`. Symlinks in the repository were followed when serving `/custom-webui/`. SSRF through the same clone is the same entry point.
+
+| GHSA | Reporter | Status | Notes |
+|------|----------|--------|-------|
+| GHSA-88r5-pjqv-x97h | ashish-bhangale | canonical | Symlink file disclosure |
+| GHSA-fj56-73f3-g6mx | ITALICOder | duplicate | Same symlink file disclosure |
+| GHSA-g7cp-rmq4-7jp6 | ITALICOder | duplicate | SSRF via the same guest-reachable clone |
+
+**Fix:** serve `custom-webui` and read theme CSS through an `os.Root`, so nothing outside `custom-webui` is served. Since 3000.23.0, the shipped example config no longer lets guests run actions like the theme installer.
+
+**Out of scope:** inspecting or vetting theme repository contents. Administrators are responsible for what they clone.
+
+---
+
 ## Easy to confuse (not duplicates)
 
 | Topic | Advisories | Distinction |
