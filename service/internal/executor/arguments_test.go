@@ -8,6 +8,7 @@ import (
 	"github.com/OliveTin/OliveTin/internal/entities"
 	"github.com/OliveTin/OliveTin/internal/tpl"
 	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 
 	"testing"
 
@@ -1236,5 +1237,31 @@ func TestComplexRegexPatterns(t *testing.T) {
 				require.NoError(t, err)
 			}
 		})
+	}
+}
+
+func TestTypeSafetyCheckRegexFailureDoesNotLogValue(t *testing.T) {
+	hook := logtest.NewGlobal()
+	previousLevel := log.GetLevel()
+	log.SetLevel(log.TraceLevel)
+	t.Cleanup(func() {
+		log.SetLevel(previousLevel)
+		log.StandardLogger().ReplaceHooks(make(log.LevelHooks))
+	})
+
+	const secret = "s3cret value; with $(symbols)"
+
+	for _, argType := range []string{"ascii_identifier", "regex:^[a-z]+$"} {
+		require.Error(t, TypeSafetyCheck("token", secret, argType))
+	}
+
+	entries := hook.AllEntries()
+	require.NotEmpty(t, entries, "a failed type check should still be logged")
+
+	for _, entry := range entries {
+		assert.NotContains(t, entry.Message, secret)
+		for key, value := range entry.Data {
+			assert.NotContains(t, fmt.Sprint(value), secret, "field %q contains the rejected value", key)
+		}
 	}
 }
