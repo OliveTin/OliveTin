@@ -397,3 +397,30 @@ func TestIssueOAuthSessionRejectsWhenSessionCapacityExceeded(t *testing.T) {
 	assert.Contains(t, h.pendingStates, state)
 	assert.Len(t, h.sessions, oauthSessionMaxEntries)
 }
+
+func TestHandleOAuthCallbackRejectsProviderRemovedByReload(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AuthOAuth2Providers = map[string]*config.OAuth2Provider{}
+
+	h := &OAuth2Handler{
+		cfg:           cfg,
+		pendingStates: make(map[string]*oauth2PendingState),
+		sessions:      make(map[string]*oauth2Session),
+	}
+
+	state := "pending-for-removed-provider"
+	h.pendingStates[state] = &oauth2PendingState{
+		providerName: "removed",
+		createdAt:    time.Now(),
+	}
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/oauth/callback?state="+state+"&code=abc", nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookieName, Value: state})
+	rec := httptest.NewRecorder()
+
+	assert.NotPanics(t, func() { h.HandleOAuthCallback(rec, req) })
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "no longer configured")
+	assert.NotContains(t, h.pendingStates, state)
+	assert.Empty(t, h.sessions)
+}

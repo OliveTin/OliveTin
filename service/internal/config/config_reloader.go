@@ -14,6 +14,7 @@ import (
 	"github.com/OliveTin/OliveTin/internal/configissues"
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/env"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 	"github.com/prometheus/client_golang/prometheus"
@@ -44,6 +45,87 @@ func AppendSource(cfg *Config, k *koanf.Koanf, configPath string) {
 		"configPath": configPath,
 	}).Info("Appending cfg source")
 
+	if !loadSource(cfg, k, configPath) {
+		return
+	}
+
+	notifyListeners()
+}
+
+// NewKoanfWithEnvironment returns a new koanf instance with the environment
+// loaded, ready for the base config file to be loaded on top.
+func NewKoanfWithEnvironment() (*koanf.Koanf, error) {
+	k := koanf.New(".")
+	err := k.Load(env.Provider(".", ".", nil), nil)
+
+	return k, err
+}
+
+// ReloadFromFile loads the base config file again, the same way it was loaded
+// at startup, and replaces the live config with the result. See ReloadSource.
+func ReloadFromFile(cfg *Config, fresh *Config, configPath string) error {
+	k, err := NewKoanfWithEnvironment()
+	if err != nil {
+		return fmt.Errorf("loading environment variables: %w", err)
+	}
+
+	if err := k.Load(file.Provider(configPath), yaml.Parser()); err != nil {
+		return fmt.Errorf("loading config file %s: %w", configPath, err)
+	}
+
+	ReloadSource(cfg, fresh, k, configPath)
+
+	return nil
+}
+
+// ReloadSource replaces the live config with one built from scratch, so that
+// settings removed from the config files are really removed. Decoding into the
+// live config would keep removed values: deleted API keys, passwords, ACL
+// permissions and trusted-header settings would stay active, and removing a
+// list entry would leave its fields on the entry that took its place.
+//
+// k must be a new koanf instance that has only just loaded the environment and
+// the base config file. If the new config cannot be decoded, the live config is
+// left as it was.
+func ReloadSource(cfg *Config, fresh *Config, k *koanf.Koanf, configPath string) {
+	log.WithFields(log.Fields{
+		"configPath": configPath,
+	}).Info("Reloading cfg source")
+
+	if !loadSource(fresh, k, configPath) {
+		return
+	}
+
+	replaceChangedFields(cfg, fresh)
+
+	notifyListeners()
+}
+
+// Other packages read the live config while a reload happens, so only the
+// settings that actually changed are replaced. Unchanged settings are never
+// written.
+func replaceChangedFields(live *Config, fresh *Config) {
+	liveValue := reflect.ValueOf(live).Elem()
+	freshValue := reflect.ValueOf(fresh).Elem()
+
+	for i := range liveValue.NumField() {
+		replaceFieldIfChanged(liveValue.Field(i), freshValue.Field(i))
+	}
+
+	if !reflect.DeepEqual(live.sourceFiles, fresh.sourceFiles) {
+		live.sourceFiles = fresh.sourceFiles
+	}
+}
+
+func replaceFieldIfChanged(live reflect.Value, fresh reflect.Value) {
+	if !live.CanSet() || reflect.DeepEqual(live.Interface(), fresh.Interface()) {
+		return
+	}
+
+	live.Set(fresh)
+}
+
+func loadSource(cfg *Config, k *koanf.Koanf, configPath string) bool {
 	configissues.BeginConfigLoad()
 	BeginLoadedSources()
 	RecordLoadedSource(configPath)
@@ -51,11 +133,19 @@ func AppendSource(cfg *Config, k *koanf.Koanf, configPath string) {
 	loadIncludedConfigsFromDir(k, configPath)
 
 	if !unmarshalRoot(k, cfg) {
-		return
+		return false
 	}
 
 	applyStampedSourceFiles(k, cfg)
 	afterLoadFinalize(cfg, configPath)
+
+	return true
+}
+
+func notifyListeners() {
+	for _, l := range listeners {
+		l()
+	}
 }
 
 func unmarshalRoot(k *koanf.Koanf, cfg *Config) bool {
@@ -99,10 +189,6 @@ func afterLoadFinalize(cfg *Config, configPath string) {
 	cfg.SetDir(filepath.Dir(configPath))
 	cfg.Sanitize()
 	applyPortEnvironmentOverride(cfg)
-
-	for _, l := range listeners {
-		l()
-	}
 }
 
 // applyPortEnvironmentOverride lets the PORT environment variable take precedence

@@ -108,6 +108,40 @@ func completeProviderConfig(providerName string, providerConfig *config.OAuth2Pr
 	}
 }
 
+func (h *OAuth2Handler) consumePendingOAuthCallback(w http.ResponseWriter, r *http.Request) (*oauth2PendingState, string, *config.OAuth2Provider, bool) {
+	pending, state, ok := h.consumePendingOAuthState(w, r)
+	if !ok {
+		return nil, state, nil, false
+	}
+
+	providerConfig, ok := h.pendingProviderStillConfigured(w, state, pending.providerName)
+	if !ok {
+		return nil, state, nil, false
+	}
+
+	return pending, state, providerConfig, true
+}
+
+// A login can be started before a config reload removes its provider. The
+// callback is then refused, so that removing a provider stops it being used.
+func (h *OAuth2Handler) pendingProviderStillConfigured(w http.ResponseWriter, state string, providerName string) (*config.OAuth2Provider, bool) {
+	providerConfig := h.cfg.AuthOAuth2Providers[providerName]
+	if providerConfig != nil {
+		return providerConfig, true
+	}
+
+	h.mu.Lock()
+	h.deletePendingStateLocked(state)
+	h.mu.Unlock()
+
+	log.WithFields(log.Fields{
+		"provider": providerName,
+	}).Warn("OAuth2 callback for a provider that is no longer configured")
+	http.Error(w, "OAuth2 provider is no longer configured", http.StatusBadRequest)
+
+	return nil, false
+}
+
 func (h *OAuth2Handler) getOAuth2Config(providerName string) (*oauth2.Config, error) {
 	config, ok := h.registeredProviders[providerName]
 
@@ -396,7 +430,7 @@ func (h *OAuth2Handler) issueOAuthSession(state, username, usergroup string) (st
 func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	log.Infof("OAuth2 Callback received")
 
-	pending, state, ok := h.consumePendingOAuthState(w, r)
+	pending, state, providerConfig, ok := h.consumePendingOAuthCallback(w, r)
 	if !ok {
 		return
 	}
@@ -404,7 +438,6 @@ func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Reque
 	code := r.FormValue("code")
 	log.Debug("OAuth2 token exchange starting")
 
-	providerConfig := h.cfg.AuthOAuth2Providers[pending.providerName]
 	clientSettings := getOAuth2HttpClient(providerConfig)
 
 	ctx := context.Background()
