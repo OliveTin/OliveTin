@@ -399,12 +399,12 @@ func expandLocalUserCredential(user *LocalUser, field string, value string) stri
 		return expanded
 	}
 
-	message := fmt.Sprintf("The %s of local user %q could not be expanded, so it is disabled: %v", field, user.Username, err)
-	log.Error(message)
+	// The issue list logs the issue when it is published, like other sticky issues,
+	// so it is not logged here as well.
 	configissues.ReportSticky(configissues.Issue{
 		Severity: configissues.SeverityError,
 		Code:     configissues.CodeEnvUnset,
-		Message:  message,
+		Message:  fmt.Sprintf("The %s of local user %q could not be expanded, so it is disabled: %v", field, user.Username, err),
 		Source:   user.Username,
 	})
 

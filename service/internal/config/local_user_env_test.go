@@ -1,8 +1,11 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -70,4 +73,44 @@ func TestLocalUserCredentialThatIsNotAValidTemplateIsDisabledWithoutQuotingIt(t 
 	require.Len(t, messages, 1)
 	assert.NotContains(t, messages[0], "s3cr3t")
 	assert.NotContains(t, messages[0], "notafunction")
+}
+
+func TestLocalUserCredentialFromUnsetEnvIsLoggedOnceWhenPublished(t *testing.T) {
+	hook := logtest.NewGlobal()
+	previousLevel := log.GetLevel()
+	log.SetLevel(log.InfoLevel)
+	configissues.BeginConfigLoad()
+	t.Cleanup(func() {
+		log.SetLevel(previousLevel)
+		log.StandardLogger().ReplaceHooks(make(log.LevelHooks))
+		configissues.BeginConfigLoad()
+		configissues.ReplaceLoadIssues(nil)
+	})
+
+	user := &LocalUser{Username: "logged-once", ApiKey: "{{ .Env.OLIVETIN_TEST_UNSET_LOGGED_ONCE }}"}
+	expandLocalUserEnvTemplates(user)
+	configissues.ReplaceLoadIssues(configissues.CopySticky())
+
+	assert.Equal(t, 1, countLogEntriesContaining(hook, `local user "logged-once"`), "the issue is logged once, by the issue list")
+	assert.Equal(t, 1, countListedEnvUnsetIssues("logged-once"), "Diagnostics lists the issue once")
+}
+
+func countLogEntriesContaining(hook *logtest.Hook, text string) int {
+	count := 0
+	for _, entry := range hook.AllEntries() {
+		if strings.Contains(entry.Message, text) {
+			count++
+		}
+	}
+	return count
+}
+
+func countListedEnvUnsetIssues(source string) int {
+	count := 0
+	for _, issue := range configissues.List() {
+		if issue.Code == configissues.CodeEnvUnset && issue.Source == source {
+			count++
+		}
+	}
+	return count
 }
