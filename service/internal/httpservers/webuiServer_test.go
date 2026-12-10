@@ -195,3 +195,39 @@ func TestThemeCssRefusesSymlinkOutsideDirectory(t *testing.T) {
 
 	assert.Nil(t, s.loadThemeCss())
 }
+
+func writeOutsideTheme(t *testing.T, themeDir string) string {
+	t.Helper()
+
+	configDir := filepath.Dir(filepath.Dir(filepath.Dir(themeDir)))
+	outsideDir := filepath.Join(configDir, "outside")
+	require.NoError(t, os.MkdirAll(outsideDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(outsideDir, "theme.css"), []byte("secret: value"), 0o600))
+
+	return outsideDir
+}
+
+func TestCustomWebuiRefusesSymlinkedDirectoryOutsideDirectory(t *testing.T) {
+	t.Parallel()
+
+	s, themeDir := newCustomWebuiTestServer(t)
+	outsideDir := writeOutsideTheme(t, themeDir)
+	require.NoError(t, os.Symlink(outsideDir, filepath.Join(filepath.Dir(themeDir), "linked")))
+
+	rec := getCustomWebui(t, s, "/custom-webui/themes/linked/theme.css")
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "secret")
+
+	s.cfg.ThemeName = "linked"
+	assert.Nil(t, s.loadThemeCss())
+}
+
+func TestThemeCssRefusesThemeNameOutsideDirectory(t *testing.T) {
+	t.Parallel()
+
+	s, themeDir := newCustomWebuiTestServer(t)
+	writeOutsideTheme(t, themeDir)
+
+	s.cfg.ThemeName = "../../outside"
+	assert.Nil(t, s.loadThemeCss())
+}
