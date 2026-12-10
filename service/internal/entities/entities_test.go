@@ -327,3 +327,31 @@ func TestSyncEntityFileWatchers_marksLoadAttemptedForTypesSharingAFile(t *testin
 	assert.True(t, HasEntityLoadAttempted("shared_file_a"), "a type whose file is used by another type should not wait for a load forever")
 	assert.True(t, HasEntityLoadAttempted("shared_file_b"))
 }
+
+func TestSyncEntityFileWatchers_remembersWatchFailureUntilWatchSucceeds(t *testing.T) {
+	ResetEntityWatchersForTests()
+	t.Cleanup(func() {
+		ResetEntityWatchersForTests()
+		ClearEntitiesOfType("watch_failure_kept")
+	})
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "missing-dir", "servers.yaml")
+
+	cfg := config.DefaultConfig()
+	cfg.SetDir(dir)
+	cfg.Entities = []*config.EntityFile{{Name: "watch_failure_kept", File: path}}
+
+	SyncEntityFileWatchers(cfg)
+
+	_, failed := EntityWatchFailure(path)
+	assert.True(t, failed, "the failure should be kept after the fallback load")
+
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("- name: srv1\n"), 0o600))
+
+	SyncEntityFileWatchers(cfg)
+
+	_, failed = EntityWatchFailure(path)
+	assert.False(t, failed, "a successful watch should clear the failure")
+}

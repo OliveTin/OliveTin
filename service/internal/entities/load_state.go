@@ -44,6 +44,7 @@ func ResetEntityWatchersForTests() {
 		filehelper.StopFileWatch(path)
 	}
 	watchedBindings = map[string]entityWatchBinding{}
+	watchFailures = map[string]string{}
 }
 
 func watchedPathCountForTests() int {

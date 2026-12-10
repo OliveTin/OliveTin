@@ -22,6 +22,7 @@ var (
 	reconcileMu     sync.Mutex
 	watchedMu       sync.Mutex
 	watchedBindings = map[string]entityWatchBinding{}
+	watchFailures   = map[string]string{}
 )
 
 type entityWatchBinding struct {
@@ -151,6 +152,8 @@ func stopObsoleteEntityWatchers(desired map[string]entityWatchBinding) {
 	watchedMu.Lock()
 	defer watchedMu.Unlock()
 
+	forgetObsoleteWatchFailures(desired)
+
 	for path, binding := range watchedBindings {
 		wanted, ok := desired[path]
 		if ok && wanted == binding {
@@ -158,6 +161,14 @@ func stopObsoleteEntityWatchers(desired map[string]entityWatchBinding) {
 		}
 		filehelper.StopFileWatch(path)
 		delete(watchedBindings, path)
+	}
+}
+
+func forgetObsoleteWatchFailures(desired map[string]entityWatchBinding) {
+	for path := range watchFailures {
+		if _, ok := desired[path]; !ok {
+			delete(watchFailures, path)
+		}
 	}
 }
 
@@ -177,6 +188,7 @@ func ensureEntityFileWatcher(path string, binding entityWatchBinding) {
 		filehelper.StopFileWatch(path)
 		watchedMu.Lock()
 		delete(watchedBindings, path)
+		watchFailures[path] = err.Error()
 		watchedMu.Unlock()
 		// Still load the file, without live reload, so the entity data is available and
 		// checks waiting for this entity type are not left pending.
@@ -186,9 +198,20 @@ func ensureEntityFileWatcher(path string, binding entityWatchBinding) {
 
 	watchedMu.Lock()
 	watchedBindings[path] = binding
+	delete(watchFailures, path)
 	watchedMu.Unlock()
 
 	loadEntityFile(path, binding.entityName)
+}
+
+// EntityWatchFailure returns the error from the last failed attempt to watch an
+// entity file. Loading the file anyway rebuilds the configuration issues, so the
+// failure is kept here for the rebuild to report until a watch succeeds.
+func EntityWatchFailure(path string) (string, bool) {
+	watchedMu.Lock()
+	defer watchedMu.Unlock()
+	failure, ok := watchFailures[path]
+	return failure, ok
 }
 
 func makeEntityFileWatchCallback(path string) func(string) {
