@@ -27,7 +27,6 @@ import (
 	config "github.com/OliveTin/OliveTin/internal/config"
 
 	"github.com/knadh/koanf/parsers/yaml"
-	"github.com/knadh/koanf/providers/env"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 )
@@ -205,18 +204,19 @@ func configPathExists(configPath string) bool {
 	return found
 }
 
-func watchConfigFile(k *koanf.Koanf, f *file.File, configPath string) {
+func reloadConfigFile(configPath string) {
+	if err := config.ReloadFromFile(cfg, config.DefaultConfigWithBasePort(getBasePort()), configPath); err != nil {
+		log.WithFields(log.Fields{
+			"error": err,
+		}).Fatalf("Error reloading config file")
+	}
+}
+
+func watchConfigFile(f *file.File, configPath string) {
 	err := f.Watch(func(evt any, err error) {
 		log.Infof("config file changed: %v", evt)
 
-		errLoad := k.Load(f, yaml.Parser())
-		if errLoad != nil {
-			log.WithFields(log.Fields{
-				"error": errLoad,
-			}).Fatalf("Error loading config file")
-		}
-
-		config.AppendSource(cfg, k, configPath)
+		reloadConfigFile(configPath)
 	})
 
 	if err != nil {
@@ -239,7 +239,7 @@ func loadConfigFromPath(k *koanf.Koanf, configPath string, watch bool) bool {
 	}
 
 	if watch {
-		watchConfigFile(k, f, configPath)
+		watchConfigFile(f, configPath)
 	}
 
 	return true
@@ -279,8 +279,7 @@ func printConfigSearchResult(configPath string, found bool) {
 }
 
 func initConfig(configDir string, watch bool) {
-	k := koanf.New(".")
-	err := k.Load(env.Provider(".", ".", nil), nil)
+	k, err := config.NewKoanfWithEnvironment()
 	if err != nil {
 		failConfigLoad("Error loading environment variables: %v", err)
 		return

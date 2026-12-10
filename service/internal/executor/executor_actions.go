@@ -23,18 +23,21 @@ func (e *Executor) FindBindingByID(id string) *ActionBinding {
 	return pair
 }
 
+// Triggers such as cron keep the action they were set up with, and a config
+// reload replaces every action. Looking the binding up by its ID, rather than
+// by the action pointer, finds the action as it is configured now, and nothing
+// once the action has been removed.
 func (e *Executor) FindBindingWithNoEntity(action *config.Action) *ActionBinding {
-	e.MapActionBindingsLock.RLock()
-
-	defer e.MapActionBindingsLock.RUnlock()
-
-	for _, binding := range e.MapActionBindings {
-		if binding.Action == action && binding.Entity == nil {
-			return binding
-		}
+	if action == nil {
+		return nil
 	}
 
-	return nil
+	binding := e.FindBindingByID(generateActionBindingId(action, ""))
+	if binding == nil || binding.Entity != nil {
+		return nil
+	}
+
+	return binding
 }
 
 type RebuildActionMapRequest struct {
@@ -48,17 +51,20 @@ func validateArgumentDefaults(cfg *config.Config) []configissues.Issue {
 	}
 	out := make([]configissues.Issue, 0)
 	for _, action := range cfg.Actions {
-		out = append(out, validateActionArgumentDefaults(action)...)
+		out = append(out, validateActionArgumentDefaults(cfg, action)...)
 	}
 	return out
 }
 
-func validateActionArgumentDefaults(action *config.Action) []configissues.Issue {
+func validateActionArgumentDefaults(cfg *config.Config, action *config.Action) []configissues.Issue {
 	if action == nil {
 		return nil
 	}
 	out := make([]configissues.Issue, 0)
 	for i := range action.Arguments {
+		if configcheck.EntityLoadPending(cfg, action.Arguments[i].Entity) {
+			continue
+		}
 		if issue := validateArgumentDefault(action, &action.Arguments[i]); issue != nil {
 			out = append(out, *issue)
 		}

@@ -50,6 +50,8 @@ When OliveTin starts up, it will try to create a directory called `custom-webui/
 
 OliveTin will then serve this theme directory at `http://yourserver:1337/custom-webui/themes/`, this means that all theme content should go into `/custom-webui/themes/mytheme/`.
 
+Theme files must be inside the `custom-webui` directory. OliveTin will not serve a symlink that points outside `custom-webui`. See xref:upgrade/upgrade_notes.adoc#custom-webui-symlinks-confined[Upgrade Notes].
+
 Install Themes into your `custom-webui/themes/` directory, which should be in your config directory. If this directory does not exist, you can create it.
 
 [source,yaml]

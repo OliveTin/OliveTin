@@ -420,11 +420,17 @@ func shouldReportEntityEmpty(cfg *config.Config, action *config.Action) bool {
 }
 
 func entityEmptyLoadGatePassed(cfg *config.Config, entityName string) bool {
-	// Avoid startup false positives: entity files load after the first action-map rebuild.
-	if entityTypeConfigured(cfg, entityName) && !entities.HasEntityLoadAttempted(entityName) {
+	return !EntityLoadPending(cfg, entityName)
+}
+
+// EntityLoadPending reports whether an entity type is configured but its file has
+// not been loaded yet. Entity files load after the first action-map rebuild, so
+// checks that depend on entity values wait until then to avoid startup false positives.
+func EntityLoadPending(cfg *config.Config, entityName string) bool {
+	if entityName == "" {
 		return false
 	}
-	return true
+	return entityTypeConfigured(cfg, entityName) && !entities.HasEntityLoadAttempted(entityName)
 }
 
 func entityTypeConfigured(cfg *config.Config, entityName string) bool {
@@ -542,9 +548,27 @@ func watcherPathIssuesForEntities(cfg *config.Config) []configissues.Issue {
 			continue
 		}
 		path := resolveEntityPath(ef.File, baseDir)
-		out = append(out, missingWatchDirIssue(path, filepath.Dir(path), ef.SourceFile, "", "")...)
+		out = append(out, entityWatcherPathIssue(path, ef.SourceFile)...)
 	}
 	return out
+}
+
+func entityWatcherPathIssue(path, configFile string) []configissues.Issue {
+	failure, failed := entities.EntityWatchFailure(path)
+	if !failed {
+		return missingWatchDirIssue(path, filepath.Dir(path), configFile, "", "")
+	}
+
+	// Matches the issue the file watcher reported, so the rebuild keeps it instead of
+	// listing a second copy.
+	watchedPath := filepath.Join(filepath.Dir(path), filepath.Base(path))
+	return []configissues.Issue{{
+		Severity:   configissues.SeverityError,
+		Code:       configissues.CodeWatcherPath,
+		Message:    fmt.Sprintf("Could not create watcher for %q: %s", watchedPath, failure),
+		Source:     watchedPath,
+		ConfigFile: configFile,
+	}}
 }
 
 func watcherDirIssue(action *config.Action, dir string) []configissues.Issue {

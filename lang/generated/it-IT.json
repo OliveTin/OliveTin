@@ -81,6 +81,7 @@
     "nav.entities": "Entità",
     "nav.logs": "Registri",
     "nav.system": "Sistema",
+    "new-version-available": "È disponibile una nuova versione: {version}",
     "raise-issue": "Segnala un problema su GitHub",
     "reconnecting": "Riconnessione…",
     "return-to-index": "Torna alla pagina principale",

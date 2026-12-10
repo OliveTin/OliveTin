@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -381,13 +382,44 @@ func expandLocalUserEnvTemplates(user *LocalUser) {
 		return
 	}
 
-	if user.Password != "" {
-		user.Password = expandEnvTemplate(user.Password)
+	user.Password = expandLocalUserCredential(user, "password", user.Password)
+	user.ApiKey = expandLocalUserCredential(user, "apiKey", user.ApiKey)
+}
+
+// A credential whose template cannot be expanded is cleared, which disables it. Keeping the
+// text of the template would make that text a working API key, and the text is the same for
+// every install that copies the documented example.
+func expandLocalUserCredential(user *LocalUser, field string, value string) string {
+	if value == "" {
+		return ""
 	}
 
-	if user.ApiKey != "" {
-		user.ApiKey = expandEnvTemplate(user.ApiKey)
+	expanded, err := expandEnvTemplate(value)
+	if err != nil {
+		reportLocalUserCredentialIssue(user, configissues.SeverityError,
+			fmt.Sprintf("The %s of local user %q could not be expanded, so it is disabled: %v", field, user.Username, err))
+		return ""
 	}
+
+	// An empty credential is refused, so this fails closed, but without a report
+	// a variable that is set but empty would disable the credential silently.
+	if expanded == "" {
+		reportLocalUserCredentialIssue(user, configissues.SeverityWarning,
+			fmt.Sprintf("The %s of local user %q expanded to an empty value, so it is disabled", field, user.Username))
+	}
+
+	return expanded
+}
+
+// The issue list logs the issue when it is published, like other sticky issues,
+// so it is not logged here as well.
+func reportLocalUserCredentialIssue(user *LocalUser, severity string, message string) {
+	configissues.ReportSticky(configissues.Issue{
+		Severity: severity,
+		Code:     configissues.CodeEnvUnset,
+		Message:  message,
+		Source:   user.Username,
+	})
 }
 
 // validateUniqueLocalUserAPIKeys returns an error when two local users share the same non-empty apiKey.
@@ -436,19 +468,23 @@ func (cfg *Config) sanitizeSecurityHeadersXFrameOptions() {
 	cfg.Security.XFrameOptions = "DENY"
 }
 
+// Parse errors can quote parts of the value, which may be a literal secret, so they are not
+// passed on.
+var errEnvTemplateUnparseable = errors.New("the value is not a valid template")
+
 // expandEnvTemplate expands {{ .Env.VAR }} in config strings using the process environment.
-func expandEnvTemplate(source string) string {
+func expandEnvTemplate(source string) (string, error) {
 	t, err := template.New("envTemplate").Option("missingkey=error").Parse(source)
 	if err != nil {
-		log.WithFields(log.Fields{"error": err}).Debug("Env template parse failed, using literal")
-		return source
+		return "", errEnvTemplateUnparseable
 	}
+
 	var b strings.Builder
 	if err := t.Execute(&b, map[string]any{"Env": env.BuildEnvMap()}); err != nil {
-		log.WithFields(log.Fields{"error": err}).Debug("Env template execute failed, using literal")
-		return source
+		return "", err
 	}
-	return b.String()
+
+	return b.String(), nil
 }
 
 func getActionID(action *Action) string {

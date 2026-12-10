@@ -22,6 +22,7 @@ var (
 	reconcileMu     sync.Mutex
 	watchedMu       sync.Mutex
 	watchedBindings = map[string]entityWatchBinding{}
+	watchFailures   = map[string]string{}
 )
 
 type entityWatchBinding struct {
@@ -50,7 +51,32 @@ func SyncEntityFileWatchers(cfg *config.Config) {
 	defer reconcileMu.Unlock()
 
 	baseDir := ResolveEntitiesBaseDir(cfg.GetDir())
-	reconcileEntityWatchers(desiredEntityWatchers(baseDir, cfg.Entities))
+	desired := desiredEntityWatchers(baseDir, cfg.Entities)
+	markEntityTypesWithoutWatcher(cfg.Entities, desired)
+	reconcileEntityWatchers(desired)
+}
+
+// Watchers are keyed by file path, so when two entity types name the same file only
+// one of them is loaded. The others are marked as attempted, so checks that wait for
+// entity data report the missing data instead of waiting for a load that never comes.
+func markEntityTypesWithoutWatcher(entityFiles []*config.EntityFile, desired map[string]entityWatchBinding) {
+	watched := make(map[string]struct{}, len(desired))
+	for _, binding := range desired {
+		watched[binding.entityName] = struct{}{}
+	}
+
+	for _, ef := range entityFiles {
+		if _, ok := watched[ef.Name]; ok {
+			continue
+		}
+
+		log.WithFields(log.Fields{
+			"entityName": ef.Name,
+			"entityFile": ef.File,
+		}).Warnf("Entity type is not loaded because its file is already used by another entity type")
+
+		MarkEntityLoadAttempted(ef.Name)
+	}
 }
 
 // ResolveEntitiesBaseDir returns the directory used to resolve relative entity file paths.
@@ -126,6 +152,8 @@ func stopObsoleteEntityWatchers(desired map[string]entityWatchBinding) {
 	watchedMu.Lock()
 	defer watchedMu.Unlock()
 
+	forgetObsoleteWatchFailures(desired)
+
 	for path, binding := range watchedBindings {
 		wanted, ok := desired[path]
 		if ok && wanted == binding {
@@ -133,6 +161,14 @@ func stopObsoleteEntityWatchers(desired map[string]entityWatchBinding) {
 		}
 		filehelper.StopFileWatch(path)
 		delete(watchedBindings, path)
+	}
+}
+
+func forgetObsoleteWatchFailures(desired map[string]entityWatchBinding) {
+	for path := range watchFailures {
+		if _, ok := desired[path]; !ok {
+			delete(watchFailures, path)
+		}
 	}
 }
 
@@ -152,15 +188,30 @@ func ensureEntityFileWatcher(path string, binding entityWatchBinding) {
 		filehelper.StopFileWatch(path)
 		watchedMu.Lock()
 		delete(watchedBindings, path)
+		watchFailures[path] = err.Error()
 		watchedMu.Unlock()
+		// Still load the file, without live reload, so the entity data is available and
+		// checks waiting for this entity type are not left pending.
+		loadEntityFile(path, binding.entityName)
 		return
 	}
 
 	watchedMu.Lock()
 	watchedBindings[path] = binding
+	delete(watchFailures, path)
 	watchedMu.Unlock()
 
 	loadEntityFile(path, binding.entityName)
+}
+
+// EntityWatchFailure returns the error from the last failed attempt to watch an
+// entity file. Loading the file anyway rebuilds the configuration issues, so the
+// failure is kept here for the rebuild to report until a watch succeeds.
+func EntityWatchFailure(path string) (string, bool) {
+	watchedMu.Lock()
+	defer watchedMu.Unlock()
+	failure, ok := watchFailures[path]
+	return failure, ok
 }
 
 func makeEntityFileWatchCallback(path string) func(string) {

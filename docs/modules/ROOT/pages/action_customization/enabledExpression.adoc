@@ -173,6 +173,13 @@ If the `enabledExpression` template fails to parse or execute (e.g., due to synt
 
 This ensures that misconfigured expressions don't accidentally allow unintended actions.
 
+[#enforced-on-every-run]
+== Enforced on every run
+
+OliveTin checks the `enabledExpression` again when the action is about to run, not only when it draws the button. If the expression is `false`, or fails to evaluate, the action does not run, and its log entry is marked as blocked with the message "Action is disabled by its enabledExpression".
+
+This applies to every way an action can start: the web UI, the API (including `StartAction`, `StartActionAndWait` and `RestartAction`), and system runs from `execOnCron`, `execOnStartup`, `execOnFileCreatedInDir`, `execOnFileChangedInDir`, `execOnCalendarFile`, webhooks and `triggers`. If you want an action to run on a schedule or a trigger whatever the entity's state, do not give it an `enabledExpression`. See xref:upgrade/upgrade_notes.adoc#enabled-expression-enforced-on-every-run[Upgrade Notes].
+
 == Relationship with ACLs
 
 The `enabledExpression` works in combination with xref:security/acl.adoc[Access Control Lists (ACLs)]. An action button is only enabled when **both** conditions are met:
@@ -180,7 +187,7 @@ The `enabledExpression` works in combination with xref:security/acl.adoc[Access 
 1. The user has `exec` permission via ACLs
 2. The `enabledExpression` evaluates to `true`
 
-If either condition is not met, the action button will be disabled.
+If either condition is not met, the action button will be disabled, and the action is refused if it is started some other way, for example through the API.
 
 == See Also
 

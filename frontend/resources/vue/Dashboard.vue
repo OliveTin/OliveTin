@@ -113,10 +113,10 @@
 
         <fieldset :class="component.cssClass">
           <template
-            v-for="subcomponent in component.contents"
-            :key="subcomponent.title || subcomponent.type"
+            v-for="entry in keyedDashboardComponents(component.contents)"
+            :key="entry.key"
           >
-            <DashboardComponent :component="subcomponent" />
+            <DashboardComponent :component="entry.component" />
           </template>
         </fieldset>
       </div>
@@ -126,6 +126,7 @@
 
 <script setup>
 import DashboardComponent from './components/DashboardComponent.vue'
+import { keyedDashboardComponents } from './components/dashboardComponentKey.mjs'
 import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { HugeiconsIcon } from '@hugeicons/vue'

@@ -3,6 +3,7 @@ translations:
   welcome: "Bienvenue sur OliveTin"
   docs: "Documentation"
   raise-issue: "Signaler un problème sur GitHub"
+  new-version-available: "Une nouvelle version est disponible : {version}"
   nav.actions: "Actions"
   nav.logs: "Journaux"
   nav.entities: "Entités"

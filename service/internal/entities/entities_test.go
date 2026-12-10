@@ -283,3 +283,75 @@ func TestSyncEntityFileWatchers_reloadsConfigMapUpdate(t *testing.T) {
 		return len(GetEntityInstancesOrdered("vehicle")) == 2
 	}, 3*time.Second, 50*time.Millisecond, "entities were not reloaded after a ConfigMap update")
 }
+
+func TestSyncEntityFileWatchers_marksLoadAttemptedWhenWatchFails(t *testing.T) {
+	ResetEntityWatchersForTests()
+	t.Cleanup(func() {
+		ResetEntityWatchersForTests()
+		ClearEntitiesOfType("watch_failure")
+	})
+
+	dir := t.TempDir()
+
+	cfg := config.DefaultConfig()
+	cfg.SetDir(dir)
+	cfg.Entities = []*config.EntityFile{
+		{Name: "watch_failure", File: filepath.Join(dir, "missing-dir", "servers.yaml")},
+	}
+
+	SyncEntityFileWatchers(cfg)
+
+	assert.True(t, HasEntityLoadAttempted("watch_failure"), "a failed watch should not leave the entity type waiting for a load")
+}
+
+func TestSyncEntityFileWatchers_marksLoadAttemptedForTypesSharingAFile(t *testing.T) {
+	ResetEntityWatchersForTests()
+	t.Cleanup(func() {
+		ResetEntityWatchersForTests()
+		ClearEntitiesOfType("shared_file_a")
+		ClearEntitiesOfType("shared_file_b")
+	})
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "servers.yaml"), []byte("- name: srv1\n"), 0o600))
+
+	cfg := config.DefaultConfig()
+	cfg.SetDir(dir)
+	cfg.Entities = []*config.EntityFile{
+		{Name: "shared_file_a", File: "servers.yaml"},
+		{Name: "shared_file_b", File: "servers.yaml"},
+	}
+
+	SyncEntityFileWatchers(cfg)
+
+	assert.True(t, HasEntityLoadAttempted("shared_file_a"), "a type whose file is used by another type should not wait for a load forever")
+	assert.True(t, HasEntityLoadAttempted("shared_file_b"))
+}
+
+func TestSyncEntityFileWatchers_remembersWatchFailureUntilWatchSucceeds(t *testing.T) {
+	ResetEntityWatchersForTests()
+	t.Cleanup(func() {
+		ResetEntityWatchersForTests()
+		ClearEntitiesOfType("watch_failure_kept")
+	})
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "missing-dir", "servers.yaml")
+
+	cfg := config.DefaultConfig()
+	cfg.SetDir(dir)
+	cfg.Entities = []*config.EntityFile{{Name: "watch_failure_kept", File: path}}
+
+	SyncEntityFileWatchers(cfg)
+
+	_, failed := EntityWatchFailure(path)
+	assert.True(t, failed, "the failure should be kept after the fallback load")
+
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("- name: srv1\n"), 0o600))
+
+	SyncEntityFileWatchers(cfg)
+
+	_, failed = EntityWatchFailure(path)
+	assert.False(t, failed, "a successful watch should clear the failure")
+}
