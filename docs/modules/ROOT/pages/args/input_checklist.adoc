@@ -34,7 +34,7 @@ echo 'Backing up: ["documents","photos"]'
 
 and the output is `Backing up: ["documents","photos"]`.
 
-NOTE: The JSON array is substituted into the command as-is, and its quotes are not escaped. Inside double quotes, the shell removes them: `echo "Backing up: {{ directories }}"` prints `Backing up: [documents,photos]`. Use single quotes, as above, to pass the JSON through unchanged, or use `exec:` to pass it as a single argument to a program that parses JSON, such as `jq`.
+NOTE: The JSON array is substituted into the command as-is, and its quotes are not escaped. Inside double quotes, the shell removes them: `echo "Backing up: {{ directories }}"` prints `Backing up: [documents,photos]`. Single quotes, as above, keep the JSON unchanged, but only while no choice value contains an apostrophe (`'`). Neither form is safe for values you don't control, such as checklists generated from entities, because those values are not shell-sanitized (see xref:action_execution/shellvsexec.adoc#shell-entity-env-trust[Entity and `.Env` values are not shell-sanitized]). For those, use `exec:` to pass the JSON as a single argument to a program that parses it, such as `jq`.
 
 == Select all / Select none
 
