@@ -327,8 +327,8 @@ func TestEvaluateEnabledExpression(t *testing.T) {
 			action := &config.Action{
 				EnabledExpression: tt.expression,
 			}
-			result := evaluateEnabledExpression(action, tt.entity)
-			assert.Equal(t, tt.expectedResult, result, "evaluateEnabledExpression should return expected result")
+			result := executor.IsActionEnabled(action, tt.entity)
+			assert.Equal(t, tt.expectedResult, result, "IsActionEnabled should return expected result")
 		})
 	}
 }

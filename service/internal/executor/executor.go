@@ -218,6 +218,7 @@ func DefaultExecutor(cfg *config.Config) *Executor {
 		stepConcurrencyCheck,
 		stepRateCheck,
 		stepACLCheck,
+		stepEnabledExpressionCheck,
 		stepParseArgs,
 		stepLogStart,
 		stepExec,

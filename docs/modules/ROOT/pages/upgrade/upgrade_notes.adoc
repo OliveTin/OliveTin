@@ -12,6 +12,13 @@ A local user's `apiKey` or `password` written as `{{ .Env.VAR }}` used to fall b
 
 This affects you if a local user's `apiKey` or `password` uses `{{ .Env.VAR }}` and that variable is not set, for example a container started without the `-e` option or a service started without its environment file. That API key or password stops working. Set the variable, and check the Diagnostics page after restarting. See xref:advanced_configuration/config_envs.adoc#local-user-credentials[Local user passwords and API keys].
 
+[#enabled-expression-enforced-on-every-run]
+=== `enabledExpression` is now enforced on every run, not only in the web UI
+
+`enabledExpression` used to only grey out the action's button in the web UI. The action could still run through the API, and from cron, startup, file, calendar, webhook and trigger runs, while its expression was `false`. OliveTin now checks the expression whenever an action is about to run. If it is `false`, or fails to evaluate, the action is blocked, and its log entry says "Action is disabled by its enabledExpression".
+
+This affects you if an action has an `enabledExpression` and is also run by a schedule, a webhook, a trigger or a script, while its expression can be `false`. Those runs are now blocked. If the action should run then, remove its `enabledExpression`, or change the expression so it is `true` in that case. See xref:action_customization/enabledExpression.adoc#enforced-on-every-run[Enabled Expression].
+
 [#release-3000-23-0]
 == 3000.23.0
 
