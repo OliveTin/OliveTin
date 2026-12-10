@@ -1,10 +1,13 @@
 package api
 
 import (
+	"sort"
+
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	acl "github.com/OliveTin/OliveTin/internal/acl"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	entities "github.com/OliveTin/OliveTin/internal/entities"
+	"github.com/OliveTin/OliveTin/internal/executor"
 	"github.com/OliveTin/OliveTin/internal/tpl"
 	log "github.com/sirupsen/logrus"
 )
@@ -122,4 +125,48 @@ func cloneNonLinkItem(subitem *config.DashboardComponent, ent *entities.Entity, 
 
 func isDirectoryWithEntity(itemType string, ent *entities.Entity, entityType string) bool {
 	return itemType == "directory" && ent != nil && entityType != ""
+}
+
+// An action that is bound to an entity can be listed on a dashboard outside of
+// an entity fieldset. There is no entity to pick from the dashboard in that
+// case, so a button is shown for every entity instance, the same as on the
+// default "Actions" dashboard, rather than the action silently disappearing.
+func isEntityActionReferencedWithoutEntity(subitem *config.DashboardComponent, rr *DashboardRenderRequest, entity *entities.Entity) bool {
+	if entity != nil || !isLinkType(subitem.Type) || len(subitem.Contents) > 0 {
+		return false
+	}
+
+	return rr.findAction(subitem.Title) == nil
+}
+
+func buildLinksForEachEntityBinding(subitem *config.DashboardComponent, rr *DashboardRenderRequest) []*apiv1.DashboardComponent {
+	rr.ex.MapActionBindingsLock.RLock()
+	defer rr.ex.MapActionBindingsLock.RUnlock()
+
+	links := make([]*apiv1.DashboardComponent, 0)
+
+	for _, binding := range rr.ex.MapActionBindings {
+		if !isViewableEntityBindingForTitle(binding, subitem.Title, rr) {
+			continue
+		}
+
+		if link := defaultDashboardComponentFromBinding(binding, rr); link != nil {
+			link.CssClass = tpl.ParseTemplateOfActionBeforeExec(subitem.CssClass, binding.Entity)
+			links = append(links, link)
+		}
+	}
+
+	sort.SliceStable(links, func(i, j int) bool {
+		return entityKeyLess(links[i].EntityKey, links[j].EntityKey)
+	})
+
+	return links
+}
+
+func isViewableEntityBindingForTitle(binding *executor.ActionBinding, title string, rr *DashboardRenderRequest) bool {
+	if binding == nil || binding.Entity == nil || binding.Action == nil || binding.Action.Title != title {
+		return false
+	}
+
+	return rr.canViewBindingForDashboard(binding)
 }

@@ -50,3 +50,5 @@ So the order of entity fieldsets (e.g. one per server, one per project) is deter
 - **Regular (non-entity) fieldset contents:** The order comes from the config, including for nested structure.
 
 So within any config-defined fieldset, the order of actions and other child components is the **config order**.
+
+**Entity actions outside entity fieldsets:** When an action that is bound to an entity type is listed in a config dashboard outside of an entity fieldset (directly in the dashboard contents, or inside a fieldset without an entity), there is no single entity to bind it to. One button is shown in that position for every instance of the entity type, in **entity key order**. The action is not also shown on the default dashboard.
