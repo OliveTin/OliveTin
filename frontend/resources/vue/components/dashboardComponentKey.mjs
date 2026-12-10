@@ -7,7 +7,7 @@
 // update its title from props, so a templated title that changes (for example
 // "Open {{ .CurrentEntity.state }}") must remount the button. The pair is JSON
 // encoded because binding ids and titles may contain ":".
-function baseKey (component) {
+export function dashboardComponentKey (component) {
   const bindingId = component?.action?.bindingId
 
   if (bindingId) {
@@ -23,15 +23,20 @@ function baseKey (component) {
 
 // The same item can be listed more than once in a fieldset (for example the
 // same entity action referenced twice), so repeats are numbered by occurrence.
-export function dashboardComponentKey (component, index = 0, siblings = []) {
-  const key = baseKey(component)
-  let occurrence = 0
+// A repeat is encoded as a JSON pair, which cannot match a plain key because
+// plain keys always start with a prefix, so a title such as "Status#1" cannot
+// collide with the second "Status". Keys are computed in one pass per list.
+export function keyedDashboardComponents (components = []) {
+  const seen = new Map()
 
-  for (let i = 0; i < index && i < siblings.length; i++) {
-    if (baseKey(siblings[i]) === key) {
-      occurrence++
+  return components.map((component) => {
+    const key = dashboardComponentKey(component)
+    const occurrence = seen.get(key) ?? 0
+    seen.set(key, occurrence + 1)
+
+    return {
+      key: occurrence === 0 ? key : JSON.stringify([key, occurrence]),
+      component
     }
-  }
-
-  return occurrence === 0 ? key : key + '#' + occurrence
+  })
 }

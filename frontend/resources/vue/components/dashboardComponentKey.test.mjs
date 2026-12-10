@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dashboardComponentKey } from './dashboardComponentKey.mjs'
+import { dashboardComponentKey, keyedDashboardComponents } from './dashboardComponentKey.mjs'
 
 test('expanded entity actions with the same title get distinct keys', () => {
   const first = { type: 'link', title: 'Open valve', action: { bindingId: 'b1' } }
@@ -43,10 +43,27 @@ test('a title cannot collide with the type of an untitled sibling', () => {
 
 test('repeated references to the same action get distinct keys', () => {
   const reference = { type: 'link', title: 'Open valve', action: { bindingId: 'b1' } }
-  const siblings = [reference, { ...reference }]
 
-  const keys = siblings.map((component, index) => dashboardComponentKey(component, index, siblings))
+  const keys = keyedDashboardComponents([reference, { ...reference }]).map((entry) => entry.key)
 
   assert.equal(new Set(keys).size, 2)
   assert.equal(keys[0], dashboardComponentKey(reference))
+})
+
+test('a repeated title cannot collide with a title that looks like an occurrence', () => {
+  const components = [
+    { type: 'display', title: 'Status' },
+    { type: 'display', title: 'Status' },
+    { type: 'display', title: 'Status#1' }
+  ]
+
+  const keys = keyedDashboardComponents(components).map((entry) => entry.key)
+
+  assert.equal(new Set(keys).size, 3)
+})
+
+test('keyed components keep each component and its order', () => {
+  const components = [{ type: 'display', title: 'a' }, { type: 'display', title: 'b' }]
+
+  assert.deepEqual(keyedDashboardComponents(components).map((entry) => entry.component), components)
 })
