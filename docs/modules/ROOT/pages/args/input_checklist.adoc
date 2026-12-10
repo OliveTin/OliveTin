@@ -7,7 +7,7 @@ The `checklist` type argument renders multiple checkboxes from predefined `choic
 ----
 actions:
   - title: Backup selected directories
-    shell: echo "Backing up: {{ directories }}"
+    shell: echo 'Backing up: {{ directories }}'
     arguments:
       - name: directories
         title: Directories to back up
@@ -29,8 +29,12 @@ When the example above runs with Documents and Photos selected, the shell comman
 
 [source,shell]
 ----
-echo "Backing up: [\"documents\",\"photos\"]"
+echo 'Backing up: ["documents","photos"]'
 ----
+
+and the output is `Backing up: ["documents","photos"]`.
+
+NOTE: The JSON array is substituted into the command as-is, and its quotes are not escaped. Inside double quotes, the shell removes them: `echo "Backing up: {{ directories }}"` prints `Backing up: [documents,photos]`. Use single quotes, as above, to pass the JSON through unchanged, or use `exec:` to pass it as a single argument to a program that parses JSON, such as `jq`.
 
 == Select all / Select none
 
