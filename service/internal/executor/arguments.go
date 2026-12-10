@@ -386,9 +386,10 @@ func typeSafetyCheckRegex(name string, value string, argumentType string) error 
 	matches, _ := regexp.MatchString(pattern, value)
 
 	if !matches {
+		// The rejected value is not logged: it is caller input that failed
+		// validation, and the frontend validates partly typed values too.
 		log.WithFields(log.Fields{
 			"name":    name,
-			"value":   value,
 			"type":    argumentType,
 			"pattern": pattern,
 		}).Warn("Arg type check safety failure")
