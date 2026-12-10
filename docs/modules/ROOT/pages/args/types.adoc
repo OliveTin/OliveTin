@@ -53,7 +53,7 @@ The `url` type accepts only `http` and `https`. Schemes such as `file://`, `ftp:
 [#arg-values-as-options]
 == Values that start with `-`
 
-Argument types keep shell metacharacters out of a value. They do not stop the command you run from reading a value as one of its own options. Several types, such as `ascii_identifier`, `ascii_sentence`, `shell_safe_identifier` and `unicode_identifier`, allow a value to start with `-`, so a user could enter `--help`, or an option that changes what the command does.
+The built-in text types, such as `ascii_identifier` and `ascii_sentence`, keep shell metacharacters out of a value. Raw and custom `regex:` types only restrict what you allow, which is why they cannot be used with `shell:`. None of the types stop the command you run from reading a value as one of its own options. `ascii_identifier`, `ascii_sentence`, `shell_safe_identifier` and `unicode_identifier` all allow a value to start with `-`, so a user could enter `--help`, or an option that changes what the command does.
 
 Where the command supports it, put `--` before the argument placeholders. Most commands treat everything after `--` as a file name or operand, never as an option:
 
@@ -78,3 +78,5 @@ actions:
 ----
 
 This applies to both `shell:` and `exec:` actions. If the command does not support `--`, use an `exec:` action with a `regex:` type that does not allow a leading `-`, for example `regex:^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$`.
+
+Arguments with `choices` are checked against the choices, not against their type, so a type such as this one does not apply to them. Make sure that no choice value starts with `-`, unless you mean the command to receive it as an option.
