@@ -121,3 +121,22 @@ func TestValidateArgumentDefaultsChecksUnconfiguredEntityTypesImmediately(t *tes
 	require.Len(t, issues, 1)
 	assert.Equal(t, configissues.CodeArgDefaultInvalid, issues[0].Code)
 }
+
+func TestValidateArgumentDefaultsChecksPlainArgumentsWhenAnEntityHasNoName(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Entities = []*config.EntityFile{{File: "unnamed.yaml"}}
+	cfg.Actions = []*config.Action{
+		{
+			Title: "Ping",
+			ID:    "ping-unnamed-entity",
+			Shell: "ping {{ .Arguments.host }}",
+			Arguments: []config.ActionArgument{
+				{Name: "host", Type: "ascii_identifier", Default: "not a valid id!!"},
+			},
+		},
+	}
+
+	issues := validateArgumentDefaults(cfg)
+	require.Len(t, issues, 1, "an entity declared without a name must not stop plain argument defaults from being checked")
+	assert.Equal(t, configissues.CodeArgDefaultInvalid, issues[0].Code)
+}
