@@ -9,6 +9,8 @@ Shell can be safe and secure with simple argument types (like `ascii_identifier`
 
 OliveTin blocks unsafe argument types from being used with `shell:` (for example `url`, `email`, `password`, `regex:...`, and raw string types). See xref:args/types.adoc#shell-blocked-arg-types[Types that cannot be used with shell]. Prefer `exec:` when in doubt.
 
+Neither method stops a value from being read as an option by the command you run, such as a value that starts with `-`. See xref:args/types.adoc#arg-values-as-options[Values that start with `-`].
+
 [#shell-entity-env-trust]
 == Entity and `.Env` values are not shell-sanitized
 

@@ -49,3 +49,32 @@ See xref:action_execution/shellvsexec.adoc[Shell vs Exec].
 ====
 The `url` type accepts only `http` and `https`. Schemes such as `file://`, `ftp://`, and `gopher://` are rejected by the server.
 ====
+
+[#arg-values-as-options]
+== Values that start with `-`
+
+Argument types keep shell metacharacters out of a value. They do not stop the command you run from reading a value as one of its own options. Several types, such as `ascii_identifier`, `ascii_sentence`, `shell_safe_identifier` and `unicode_identifier`, allow a value to start with `-`, so a user could enter `--help`, or an option that changes what the command does.
+
+Where the command supports it, put `--` before the argument placeholders. Most commands treat everything after `--` as a file name or operand, never as an option:
+
+[source,yaml]
+----
+actions:
+  - title: List a directory
+    shell: ls -l -- '{{ directory }}'
+    arguments:
+      - name: directory
+        type: ascii_identifier
+
+  - title: Search the app log
+    exec:
+      - grep
+      - --
+      - "{{ pattern }}"
+      - /var/log/app.log
+    arguments:
+      - name: pattern
+        type: ascii_sentence
+----
+
+This applies to both `shell:` and `exec:` actions. If the command does not support `--`, use an `exec:` action with a `regex:` type that does not allow a leading `-`, for example `regex:^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$`.
