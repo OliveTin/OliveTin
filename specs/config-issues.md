@@ -26,7 +26,7 @@ Issues include:
 - Included configuration files that cannot be read or parsed (the file is skipped and the rest of the configuration still loads)
 - Configuration that parses as YAML but cannot be decoded into OliveTin's settings (for example a value of the wrong type)
 - Argument default or choice templates that fail to parse
-- Literal argument defaults that fail type validation (templated defaults are not type-checked as raw text)
+- Literal argument defaults that fail type validation (templated defaults are not type-checked as raw text; defaults for entity-backed arguments are checked only after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read)
 - Entity files that cannot be read or parsed, or are empty
 - Entity-bound actions with no entity instances (after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read)
 - Invalid cron schedules
