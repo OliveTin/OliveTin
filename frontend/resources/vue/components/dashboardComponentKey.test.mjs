@@ -31,5 +31,22 @@ test('binding ids and titles containing colons do not produce the same key', () 
 })
 
 test('items without a title fall back to their type', () => {
-  assert.equal(dashboardComponentKey({ type: 'stdout-most-recent-execution' }), 'item:stdout-most-recent-execution')
+  assert.equal(dashboardComponentKey({ type: 'stdout-most-recent-execution' }), 'type:stdout-most-recent-execution')
+})
+
+test('a title cannot collide with the type of an untitled sibling', () => {
+  const titled = { type: 'display', title: 'stdout-most-recent-execution' }
+  const untitled = { type: 'stdout-most-recent-execution' }
+
+  assert.notEqual(dashboardComponentKey(titled), dashboardComponentKey(untitled))
+})
+
+test('repeated references to the same action get distinct keys', () => {
+  const reference = { type: 'link', title: 'Open valve', action: { bindingId: 'b1' } }
+  const siblings = [reference, { ...reference }]
+
+  const keys = siblings.map((component, index) => dashboardComponentKey(component, index, siblings))
+
+  assert.equal(new Set(keys).size, 2)
+  assert.equal(keys[0], dashboardComponentKey(reference))
 })

@@ -113,8 +113,8 @@
 
         <fieldset :class="component.cssClass">
           <template
-            v-for="subcomponent in component.contents"
-            :key="dashboardComponentKey(subcomponent)"
+            v-for="(subcomponent, index) in component.contents"
+            :key="dashboardComponentKey(subcomponent, index, component.contents)"
           >
             <DashboardComponent :component="subcomponent" />
           </template>
