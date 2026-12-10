@@ -26,12 +26,12 @@ Issues include:
 - Included configuration files that cannot be read or parsed (the file is skipped and the rest of the configuration still loads)
 - Configuration that parses as YAML but cannot be decoded into OliveTin's settings (for example a value of the wrong type)
 - Argument default or choice templates that fail to parse
-- Literal argument defaults that fail type validation (templated defaults are not type-checked as raw text; defaults for entity-backed arguments are checked only after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read)
+- Literal argument defaults that fail type validation (templated defaults are not type-checked as raw text; when an entity-backed argument's entity type is configured, its default is checked only after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read; defaults for entity types that are not configured are checked immediately)
 - Entity files that cannot be read or parsed, or are empty
 - Entity-bound actions with no entity instances (after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read)
 - Invalid cron schedules
 - Entity-bound actions that also use scheduled cron execution (cron runs without an entity binding and will not execute)
-- Filesystem watch paths that cannot be created (missing directories for file-in-dir triggers, calendar files, or entity files). Runtime watcher setup failures for action triggers include the related action so view permissions still apply; entity-file watchers without an action remain visible to anyone who may view Diagnostics.
+- Filesystem watch paths that cannot be created (missing directories for file-in-dir triggers, calendar files, or entity files). Runtime watcher setup failures for action triggers include the related action so view permissions still apply; entity-file watchers without an action remain visible to anyone who may view Diagnostics. An entity file whose watcher cannot be created is still loaded once, without live reload.
 
 Each issue has a severity of warning or error, a stable code, a human-readable message, and optional context such as action title, argument name, configuration source file, or detail value.
 
