@@ -178,7 +178,7 @@ actions:
   - title: Backup selected directories
     acls: [guest_actions]
     icon: backup
-    shell: 'echo "Backing up: {{ directories }}"'
+    shell: "echo 'Backing up: {{ directories }}'"
     arguments:
       - name: directories
         title: Directories to back up

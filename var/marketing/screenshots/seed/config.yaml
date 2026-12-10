@@ -84,7 +84,7 @@ actions:
     id: backup_folders
     icon: backup
     groups: [ backup-jobs ]
-    shell: 'echo "Backing up: {{ folders }}"'
+    shell: "echo 'Backing up: {{ folders }}'"
     arguments:
       - name: folders
         title: Folders to back up

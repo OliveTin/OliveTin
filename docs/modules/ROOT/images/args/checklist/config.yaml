@@ -7,7 +7,7 @@ showFooter: false
 
 actions:
   - title: Backup selected directories
-    shell: echo "Backing up {{ directories }}"
+    shell: echo 'Backing up {{ directories }}'
     arguments:
       - name: directories
         title: Directories to back up
