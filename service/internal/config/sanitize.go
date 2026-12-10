@@ -395,20 +395,31 @@ func expandLocalUserCredential(user *LocalUser, field string, value string) stri
 	}
 
 	expanded, err := expandEnvTemplate(value)
-	if err == nil {
-		return expanded
+	if err != nil {
+		reportLocalUserCredentialIssue(user, configissues.SeverityError,
+			fmt.Sprintf("The %s of local user %q could not be expanded, so it is disabled: %v", field, user.Username, err))
+		return ""
 	}
 
-	// The issue list logs the issue when it is published, like other sticky issues,
-	// so it is not logged here as well.
+	// An empty credential is refused, so this fails closed, but without a report
+	// a variable that is set but empty would disable the credential silently.
+	if expanded == "" {
+		reportLocalUserCredentialIssue(user, configissues.SeverityWarning,
+			fmt.Sprintf("The %s of local user %q expanded to an empty value, so it is disabled", field, user.Username))
+	}
+
+	return expanded
+}
+
+// The issue list logs the issue when it is published, like other sticky issues,
+// so it is not logged here as well.
+func reportLocalUserCredentialIssue(user *LocalUser, severity string, message string) {
 	configissues.ReportSticky(configissues.Issue{
-		Severity: configissues.SeverityError,
+		Severity: severity,
 		Code:     configissues.CodeEnvUnset,
-		Message:  fmt.Sprintf("The %s of local user %q could not be expanded, so it is disabled: %v", field, user.Username, err),
+		Message:  message,
 		Source:   user.Username,
 	})
-
-	return ""
 }
 
 // validateUniqueLocalUserAPIKeys returns an error when two local users share the same non-empty apiKey.

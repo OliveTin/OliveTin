@@ -114,3 +114,43 @@ func countListedEnvUnsetIssues(source string) int {
 	}
 	return count
 }
+
+func TestLocalUserCredentialThatExpandsToEmptyIsDisabledWithWarning(t *testing.T) {
+	t.Setenv("OLIVETIN_TEST_EMPTY_API_KEY", "")
+
+	tests := []struct {
+		name     string
+		template string
+	}{
+		{name: "set but empty", template: "{{ .Env.OLIVETIN_TEST_EMPTY_API_KEY }}"},
+		{name: "index of an unset variable", template: `{{ index .Env "OLIVETIN_TEST_UNSET_INDEXED_KEY" }}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configissues.BeginConfigLoad()
+			t.Cleanup(configissues.BeginConfigLoad)
+
+			user := &LocalUser{Username: "empty", ApiKey: tt.template}
+			expandLocalUserEnvTemplates(user)
+
+			assert.Empty(t, user.ApiKey)
+
+			issues := configissues.CopySticky()
+			require.Len(t, issues, 1)
+			assert.Equal(t, configissues.CodeEnvUnset, issues[0].Code)
+			assert.Equal(t, configissues.SeverityWarning, issues[0].Severity)
+			assert.Equal(t, "empty", issues[0].Source)
+			assert.Contains(t, issues[0].Message, `apiKey of local user "empty" expanded to an empty value`)
+		})
+	}
+}
+
+func TestLocalUserWithoutCredentialIsNotReported(t *testing.T) {
+	configissues.BeginConfigLoad()
+	t.Cleanup(configissues.BeginConfigLoad)
+
+	expandLocalUserEnvTemplates(&LocalUser{Username: "nocredentials"})
+
+	assert.Empty(t, configissues.CopySticky())
+}

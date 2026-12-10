@@ -28,7 +28,7 @@ for info on using environment variables in your actions.
 [#local-user-credentials]
 == Local user passwords and API keys
 
-The `password` and `apiKey` of a user in `authLocalUsers` can also use `{{ .Env.VAR }}`, for example `apiKey: "{{ .Env.OLIVETIN_AUTOMATION_KEY }}"`. These are expanded once, when the config is loaded. If the variable is not set, or the value is not a valid template, the credential is disabled: OliveTin logs an error and the Diagnostics page shows an `env_unset` error for that user. The text of the template is never used as the password or API key. See xref:security/api_keys.adoc[API keys].
+The `password` and `apiKey` of a user in `authLocalUsers` can also use `{{ .Env.VAR }}`, for example `apiKey: "{{ .Env.OLIVETIN_AUTOMATION_KEY }}"`. These are expanded once, when the config is loaded. If the variable is not set, or the value is not a valid template, the credential is disabled: OliveTin logs an error and the Diagnostics page shows an `env_unset` error for that user. The text of the template is never used as the password or API key. If the value expands to nothing, for example because the variable is set but empty, the credential is also disabled, and OliveTin reports an `env_unset` warning instead. See xref:security/api_keys.adoc[API keys].
 
 [#using-env-in-template-replacements]
 == Using .Env in template replacements
