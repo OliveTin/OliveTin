@@ -29,7 +29,7 @@ authLocalUsers:
 ----
 
 * Use a **long, random** API key (similar to any other bearer secret).
-* Prefer loading the key from the environment with `{{ .Env.VAR }}` instead of committing the raw value to disk.
+* Prefer loading the key from the environment with `{{ .Env.VAR }}` instead of committing the raw value to disk. Make sure the variable is set in the environment of the OliveTin process. If it is not set, or the template cannot be expanded, that user's `apiKey` (or `password`) is disabled, an error is logged, and the Diagnostics page shows an `env_unset` error for that user. If it is set but empty, the credential is also disabled, with an `env_unset` warning. See xref:upgrade/upgrade_notes.adoc#local-user-env-template-disabled[Upgrade Notes].
 * **TLS**: send bearer tokens only over HTTPS in real deployments.
 * **Interactive login**: if a user has **no** `password` configured, they **cannot** use the `/login` page; they can only authenticate with an API key (or another auth mechanism you configure separately).
 
