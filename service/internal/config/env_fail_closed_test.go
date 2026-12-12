@@ -1,0 +1,213 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/OliveTin/OliveTin/internal/configissues"
+)
+
+const unsetEnvVar = "OLIVETIN_TEST_DEFINITELY_UNSET"
+
+func loadFailClosedConfig(t *testing.T, body string) *Config {
+	t.Helper()
+
+	require.NoError(t, os.Unsetenv(unsetEnvVar))
+	t.Cleanup(configissues.BeginConfigLoad)
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+
+	k := koanf.New(".")
+	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
+
+	cfg := DefaultConfig()
+	require.True(t, loadSource(cfg, k, path))
+
+	return cfg
+}
+
+func assertOneErrorIssue(t *testing.T, code string) {
+	t.Helper()
+
+	issues := stickyIssuesWithCode(code)
+	require.Len(t, issues, 1)
+	assert.Equal(t, configissues.SeverityError, issues[0].Severity, issues[0].Message)
+}
+
+// withJwtSecret adds a working HMAC secret, unless the setting under test is the
+// secret itself, so that the test shows the secret being cleared.
+func withJwtSecret(key string, line string) string {
+	if key == "authJwtHmacSecret" {
+		return line + "\n"
+	}
+	return "authJwtHmacSecret: shared-idp-secret\n" + line + "\n"
+}
+
+func assertJwtAuthOff(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assert.Empty(t, cfg.AuthJwtHmacSecret)
+	assert.Empty(t, cfg.AuthJwtCertsURL)
+	assert.Empty(t, cfg.AuthJwtPubKeyPath)
+}
+
+func TestUnsetEnvInJwtAudienceTurnsOffJwtAuth(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authJwtHmacSecret: "shared-idp-secret"
+authJwtAud: "${{ `+unsetEnvVar+` }}"
+authJwtHeader: Authorization
+`)
+
+	assertJwtAuthOff(t, cfg)
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInJwtKeySettingsTurnsOffJwtAuth(t *testing.T) {
+	for _, key := range []string{"authJwtHmacSecret", "authJwtCertsUrl", "authJwtPubKeyPath"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := loadFailClosedConfig(t, withJwtSecret(key, key+`: "${{ `+unsetEnvVar+` }}-suffix"`))
+
+			assertJwtAuthOff(t, cfg)
+			assertOneErrorIssue(t, configissues.CodeEnvUnset)
+		})
+	}
+}
+
+func TestUnsetEnvInRequireGuestsToLoginRequiresLogin(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authRequireGuestsToLogin: ${{ `+unsetEnvVar+` }}
+defaultPermissions:
+  view: true
+  exec: true
+`)
+
+	assert.True(t, cfg.AuthRequireGuestsToLogin)
+	assert.False(t, cfg.DefaultPermissions.View)
+	assert.False(t, cfg.DefaultPermissions.Exec)
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInFrontendListenAddressRefusesListener(t *testing.T) {
+	t.Setenv("PORT", "8080")
+
+	cfg := loadFailClosedConfig(t, `
+listenAddressSingleHTTPFrontend: "${{ `+unsetEnvVar+` }}:1337"
+`)
+
+	assert.True(t, cfg.FrontendListenerRefused())
+	assert.Equal(t, ":1337", cfg.ListenAddressSingleHTTPFrontend, "PORT must not turn the address into a working one")
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestFrontendListenerNotRefusedByDefault(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `pageTitle: test`)
+
+	assert.False(t, cfg.FrontendListenerRefused())
+}
+
+func TestUnsetEnvInPrometheusListenAddressDisablesPrometheus(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+prometheus:
+  enabled: true
+listenAddressPrometheus: "${{ `+unsetEnvVar+` }}:1341"
+`)
+
+	assert.False(t, cfg.Prometheus.Enabled)
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInWebhookSecretClearsSecret(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+actions:
+  - title: first
+    shell: echo
+  - title: hooked
+    shell: echo
+    execOnWebhook:
+      - authType: bearer
+        secret: "keep-me"
+      - authType: bearer
+        secret: "${{ `+unsetEnvVar+` }}-weak"
+`)
+
+	hooks := cfg.Actions[1].ExecOnWebhook
+	assert.Equal(t, "keep-me", hooks[0].Secret)
+	assert.Empty(t, hooks[1].Secret)
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInOAuth2ClientSettingsRemovesProvider(t *testing.T) {
+	for _, key := range []string{"clientSecret", "clientId"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  github:
+    clientId: id
+    clientSecret: secret
+  broken:
+    `+key+`: "${{ `+unsetEnvVar+` }}"
+`)
+
+			assert.Contains(t, cfg.AuthOAuth2Providers, "github")
+			assert.NotContains(t, cfg.AuthOAuth2Providers, "broken")
+			assertOneErrorIssue(t, configissues.CodeEnvUnset)
+		})
+	}
+}
+
+func TestUnsetEnvInOrdinaryKeyIsWarning(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+pageTitle: "OliveTin ${{ `+unsetEnvVar+` }}"
+`)
+
+	assert.Equal(t, "OliveTin ", cfg.PageTitle)
+
+	issues := stickyIssuesWithCode(configissues.CodeEnvUnset)
+	require.Len(t, issues, 1)
+	assert.Equal(t, configissues.SeverityWarning, issues[0].Severity)
+}
+
+func TestTemplateTextInJwtSettingsTurnsOffJwtAuth(t *testing.T) {
+	for _, key := range []string{"authJwtHmacSecret", "authJwtAud"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := loadFailClosedConfig(t, withJwtSecret(key, key+`: "{{ .Env.OLIVETIN_JWT_SECRET }}"`))
+
+			assertJwtAuthOff(t, cfg)
+			assertOneErrorIssue(t, configissues.CodeSecretTemplateText)
+		})
+	}
+}
+
+func TestTemplateTextInWebhookSecretClearsSecret(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+actions:
+  - title: hooked
+    shell: echo
+    execOnWebhook:
+      - authType: bearer
+        secret: "{{ .Env.HOOK_SECRET }}"
+`)
+
+	assert.Empty(t, cfg.Actions[0].ExecOnWebhook[0].Secret)
+	assertOneErrorIssue(t, configissues.CodeSecretTemplateText)
+}
+
+func TestTemplateTextInOAuth2ClientSecretRemovesProvider(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  github:
+    clientId: id
+    clientSecret: "{{ .Env.GITHUB_SECRET }}"
+`)
+
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "github")
+	assertOneErrorIssue(t, configissues.CodeSecretTemplateText)
+}

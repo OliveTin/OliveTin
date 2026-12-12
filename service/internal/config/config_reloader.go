@@ -132,10 +132,14 @@ func loadSource(cfg *Config, k *koanf.Koanf, configPath string) bool {
 	stampLoadedConfigSources(k, configPath)
 	loadIncludedConfigsFromDir(k, configPath)
 
+	unsetEnv := findUnsetEnvRefs(k.Raw())
+
 	if !unmarshalRoot(k, cfg) {
 		return false
 	}
 
+	failClosedOnUnsafeSettings(cfg, unsetEnv)
+	reportUnsetEnvWarnings(unsetEnv)
 	applyStampedSourceFiles(k, cfg)
 	afterLoadFinalize(cfg, configPath)
 
@@ -188,7 +192,11 @@ func afterLoadFinalize(cfg *Config, configPath string) {
 
 	cfg.SetDir(filepath.Dir(configPath))
 	cfg.Sanitize()
-	applyPortEnvironmentOverride(cfg)
+
+	// PORT would turn the refused address into one that listens on every interface.
+	if !cfg.frontendListenerRefused {
+		applyPortEnvironmentOverride(cfg)
+	}
 }
 
 // applyPortEnvironmentOverride lets the PORT environment variable take precedence
@@ -458,28 +466,14 @@ func justificationDecodeHookFunc(from reflect.Type, to reflect.Type, data any) (
 	return "", nil
 }
 
+// envDecodeHookFunc expands ${{ VAR }}. Unset variables become an empty string;
+// they are found and reported before decoding, by findUnsetEnvRefs.
 func envDecodeHookFunc(from reflect.Type, to reflect.Type, data any) (any, error) {
-	log.Tracef("envDecodeHookFunc called: from=%v, to=%v, data=%v", from, to, data)
 	if from.Kind() != reflect.String {
 		return data, nil
 	}
-	input := data.(string)
-	log.Debugf("Processing string input: %q", input)
-	output := envRegex.ReplaceAllStringFunc(input, func(match string) string {
-		submatches := envRegex.FindStringSubmatch(match)
-		key := submatches[1]
-		val, set := os.LookupEnv(key)
-		log.Debugf("Environment variable %q: set=%v, value=%q", key, set, val)
-		if !set {
-			configissues.ReportSticky(configissues.Issue{
-				Severity: configissues.SeverityWarning,
-				Code:     configissues.CodeEnvUnset,
-				Message:  fmt.Sprintf("Config file references unset environment variable %q", key),
-				Source:   key,
-			})
-		}
-		return val
-	})
-	log.Debugf("Environment variable interpolation result: %q -> %q", input, output)
-	return output, nil
+
+	return envRegex.ReplaceAllStringFunc(data.(string), func(match string) string {
+		return os.Getenv(envRegex.FindStringSubmatch(match)[1])
+	}), nil
 }
