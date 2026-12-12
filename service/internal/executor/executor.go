@@ -1077,13 +1077,19 @@ func stepRequestActionPopulateLogEntry(req *ExecutionRequest) {
 		entry.Binding = req.Binding
 		entry.ActionConfigTitle = req.Binding.Action.Title
 		entry.ActionTitle = tpl.ParseTemplateOfActionBeforeExec(req.Binding.Action.Title, req.Binding.Entity)
-		entry.ActionIcon = tpl.ParseTemplateOfActionBeforeExec(req.Binding.Action.Icon, req.Binding.Entity)
+		entry.ActionIcon = tpl.ParseTemplateForHTML(req.Binding.Action.Icon, req.Binding.Entity, requestAllowsHtml(req))
 		entry.Tags = req.Tags
 		entry.Justification = ResolveJustification(req)
 		if req.Binding.Entity != nil {
 			entry.EntityPrefix = req.Binding.Entity.UniqueKey
 		}
 	})
+}
+
+// requestAllowsHtml reports whether entity values may be put into HTML
+// unescaped (config insecureAllowHtml). Without a config, it escapes.
+func requestAllowsHtml(req *ExecutionRequest) bool {
+	return req.Cfg != nil && req.Cfg.InsecureAllowHtml
 }
 
 func stepRequestActionRegisterLog(req *ExecutionRequest) {

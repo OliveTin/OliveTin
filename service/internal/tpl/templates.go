@@ -3,6 +3,7 @@ package tpl
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"regexp"
 	"slices"
 	"strings"
@@ -247,3 +248,74 @@ func ParseTemplateBoolWith(source string, ent *entities.Entity) bool {
 	return tplBool == "true"
 }
 */
+
+// ParseTemplateForHTML renders a template whose result the web UI shows as
+// HTML (display titles, action icons). The template source is operator
+// config and may contain HTML, but entity field values are HTML-escaped
+// before substitution, unless allowHtml (config insecureAllowHtml) is set.
+func ParseTemplateForHTML(source string, ent *entities.Entity, allowHtml bool) string {
+	if allowHtml || ent == nil {
+		return ParseTemplateOfActionBeforeExec(source, ent)
+	}
+
+	escaped := &entities.Entity{
+		Data:      htmlEscapeValue(ent.Data),
+		UniqueKey: ent.UniqueKey,
+		Title:     ent.Title,
+	}
+
+	return ParseTemplateOfActionBeforeExec(source, escaped)
+}
+
+// htmlEscapeValue returns a copy of v with every string HTML-escaped,
+// descending into maps and slices. Other values are returned unchanged.
+func htmlEscapeValue(v any) any {
+	if str, ok := v.(string); ok {
+		return html.EscapeString(str)
+	}
+
+	return htmlEscapeContainer(v)
+}
+
+func htmlEscapeContainer(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		return htmlEscapeMap(val)
+	case map[any]any:
+		return htmlEscapeAnyKeyMap(val)
+	case []any:
+		return htmlEscapeSlice(val)
+	default:
+		return v
+	}
+}
+
+func htmlEscapeAnyKeyMap(m map[any]any) map[any]any {
+	ret := make(map[any]any, len(m))
+
+	for k, item := range m {
+		ret[k] = htmlEscapeValue(item)
+	}
+
+	return ret
+}
+
+func htmlEscapeMap(m map[string]any) map[string]any {
+	ret := make(map[string]any, len(m))
+
+	for k, item := range m {
+		ret[k] = htmlEscapeValue(item)
+	}
+
+	return ret
+}
+
+func htmlEscapeSlice(s []any) []any {
+	ret := make([]any, len(s))
+
+	for i, item := range s {
+		ret[i] = htmlEscapeValue(item)
+	}
+
+	return ret
+}

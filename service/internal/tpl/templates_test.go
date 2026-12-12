@@ -85,3 +85,44 @@ func assertJsonOutput(t *testing.T, output, expectedPrefix string, args map[stri
 	}
 	assert.Len(t, decoded, len(args))
 }
+
+func TestParseTemplateForHTMLEscapesEntityValues(t *testing.T) {
+	ent := &entities.Entity{Data: map[string]any{
+		"name":   `x<img src=x onerror=alert(1)>`,
+		"nested": map[string]any{"list": []any{`<b>"a" & 'b'</b>`, 3}},
+		"anykey": map[any]any{"k": "<u>"},
+		"count":  7,
+	}}
+
+	out := ParseTemplateForHTML(`<strong>{{ .CurrentEntity.name }}</strong> {{ index .CurrentEntity.nested.list 0 }} {{ .CurrentEntity.count }} {{ index .CurrentEntity.anykey "k" }}`, ent, false)
+
+	assert.Equal(t, `<strong>x&lt;img src=x onerror=alert(1)&gt;</strong> &lt;b&gt;&#34;a&#34; &amp; &#39;b&#39;&lt;/b&gt; 7 &lt;u&gt;`, out)
+}
+
+func TestParseTemplateForHTMLDoesNotModifyEntity(t *testing.T) {
+	data := map[string]any{"name": `<i>x</i>`, "nested": map[string]any{"v": `<i>y</i>`}}
+	ent := &entities.Entity{Data: data}
+
+	ParseTemplateForHTML(`{{ .CurrentEntity.name }}`, ent, false)
+
+	assert.Equal(t, `<i>x</i>`, data["name"])
+	assert.Equal(t, `<i>y</i>`, data["nested"].(map[string]any)["v"])
+}
+
+func TestParseTemplateForHTMLAllowHtmlKeepsEntityValues(t *testing.T) {
+	ent := &entities.Entity{Data: map[string]any{"name": `<i>x</i>`}}
+
+	out := ParseTemplateForHTML(`{{ .CurrentEntity.name }}`, ent, true)
+
+	assert.Equal(t, `<i>x</i>`, out)
+}
+
+func TestParseTemplateForHTMLWithoutEntity(t *testing.T) {
+	assert.Equal(t, `<b>Static</b>`, ParseTemplateForHTML(`<b>Static</b>`, nil, false))
+}
+
+func TestParseTemplateOfActionBeforeExecKeepsEntityValuesUnescaped(t *testing.T) {
+	ent := &entities.Entity{Data: map[string]any{"name": `a & b`}}
+
+	assert.Equal(t, `a & b`, ParseTemplateOfActionBeforeExec(`{{ .CurrentEntity.name }}`, ent))
+}
