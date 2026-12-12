@@ -38,6 +38,30 @@ Entity data files can contain any fields you need. Those values are available in
 
 Entity field values are **not** sanitized for shell safety. If you substitute them into `shell` or `shellAfterCompleted`, OliveTin assumes the entity files are server-controlled and that you accept responsibility for that data. See xref:action_execution/shellvsexec.adoc#shell-entity-env-trust[Entity and .Env values are not shell-sanitized].
 
+[#entity-values-in-html]
+=== Entity values in HTML
+
+Display titles (`type: display`) and action icons are shown as HTML in the web UI. When an entity field value is substituted into one of these, OliveTin HTML-escapes it first, so a value such as `<b>up</b>` shows as that text, rather than as bold text. HTML that you write in the template yourself is still rendered:
+
+[source,yaml]
+----
+- type: display
+  title: <strong>{{ .CurrentEntity.State }}</strong>
+----
+
+Here `<strong>` is rendered, and the value of `State` is shown as text inside it.
+
+Action titles, fieldset titles and directory titles are shown as plain text, so their entity values are not escaped. Values substituted into `shell` and other commands are not escaped either.
+
+If your entity files contain HTML that you want rendered, for example a display that shows an entity's `content` field as markup, set this at the top level of `config.yaml`:
+
+[source,yaml]
+----
+insecureAllowHtml: true
+----
+
+WARNING: Only do this if you trust every entity file completely. Entity files are often written by scripts from data that comes from elsewhere, such as container names, hostnames or API responses. With `insecureAllowHtml: true`, anyone who can change that data can put HTML and JavaScript into the page of every user who views the dashboard, and act as that user in OliveTin.
+
 To control which fields appear in the Entities page table and entity details view, configure `properties` on the entity definition in `config.yaml`. See xref:entities/properties.adoc[Entity properties] for details.
 
 To restrict which users may see an entity type (list, details, search, and related UI), list `acls` on the entity definition. See xref:security/acl.adoc#acls[Access Control Lists] (Entities section). Entity types with no `acls` stay unrestricted.
