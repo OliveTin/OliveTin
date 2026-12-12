@@ -41,6 +41,10 @@ type Action struct {
 	MaxConcurrent          int              `koanf:"maxConcurrent"`
 	Hidden                 bool             `koanf:"hidden"`
 	ExecOnStartup          bool             `koanf:"execOnStartup"`
+
+	// idGenerated is set when the config gave the action no id, so Sanitize
+	// made one. See assignStableActionIDs.
+	idGenerated bool
 }
 
 func (action *Action) RequiresJustification() bool {

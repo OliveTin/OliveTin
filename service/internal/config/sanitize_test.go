@@ -343,3 +343,20 @@ func TestSanitizeReportsUnknownDefaultOnClickOnce(t *testing.T) {
 		assert.Empty(t, issue.ActionTitle, "Only defaultOnClick is reported, not each action inheriting it")
 	}
 }
+
+func TestActionsWithoutIDGetTheSameIDEachLoad(t *testing.T) {
+	load := func() []*Action {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{{Title: "Backup"}, {Title: "Twin"}, {Title: "Twin"}, {ID: "explicit", Title: "Explicit"}}
+		cfg.Sanitize()
+
+		return cfg.Actions
+	}
+
+	first, second := load(), load()
+
+	assert.Equal(t, first[0].ID, second[0].ID, "an action without an id keeps the same ID")
+	assert.NotEqual(t, first[1].ID, first[2].ID, "actions that share a title must not share an ID")
+	assert.NotEqual(t, first[1].ID, second[1].ID, "actions that share a title get no lasting ID")
+	assert.Equal(t, "explicit", first[3].ID)
+}

@@ -127,27 +127,16 @@ func (e *Executor) loadLogFileFromPath(resultsDir, filename string) (*InternalLo
 // The binding saved in a log file is never used: it holds the action as it
 // was configured when the log was written, ACLs included, and the file itself
 // could have been edited. The entry is linked to the current binding with the
-// same ID, or failing that the same action title, and to no binding when the
-// action is no longer configured.
+// same ID, and to no binding when there is none. It is never matched by title:
+// a different action can have the same title, and its ACLs would then decide
+// who sees this log.
 func (e *Executor) restoreBindingForLogEntry(logEntry *InternalLogEntry, filepath string) {
-	binding := e.currentBindingForLoadedLog(logEntry)
+	binding := e.CurrentBindingForLogEntry(logEntry)
 	if binding == nil {
 		e.logBindingNotFound(logEntry, filepath)
 	}
 
 	logEntry.Binding = binding
-}
-
-func (e *Executor) currentBindingForLoadedLog(logEntry *InternalLogEntry) *ActionBinding {
-	if binding := e.CurrentBindingForLogEntry(logEntry); binding != nil {
-		return binding
-	}
-
-	if logEntry.ActionConfigTitle == "" {
-		return nil
-	}
-
-	return e.findBindingByActionTitle(logEntry.ActionConfigTitle, logEntry.EntityPrefix)
 }
 
 func (e *Executor) logBindingNotFound(logEntry *InternalLogEntry, filepath string) {

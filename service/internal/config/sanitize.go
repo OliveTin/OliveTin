@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
@@ -31,6 +32,7 @@ func (cfg *Config) Sanitize() {
 	}
 
 	cfg.sanitizeDashboardsForInlineActions()
+	cfg.assignStableActionIDs()
 
 	cfg.sanitizeActionGroups()
 	cfg.sanitizeEntities()
@@ -488,7 +490,8 @@ func expandEnvTemplate(source string) (string, error) {
 }
 
 func getActionID(action *Action) string {
-	if action.ID == "" {
+	if action.ID == "" || action.idGenerated {
+		action.idGenerated = true
 		return uuid.NewString()
 	}
 
@@ -632,4 +635,38 @@ func (arg *ActionArgument) sanitizeNoType(action *Action) {
 		configissues.ReportSticky(issue)
 		arg.Type = "ascii"
 	}
+}
+
+// Logs, queued runs and triggers find their action again by its ID after a
+// restart or a config reload, so an action without an id is given one made
+// from its title, which stays the same each time the config is loaded. Actions
+// without an id that share a title cannot be told apart, so they keep the
+// random ID given by getActionID: their logs are not linked to any action after
+// a restart or reload, rather than being linked to the wrong one.
+func (cfg *Config) assignStableActionIDs() {
+	counts := cfg.titleCountsOfActionsWithGeneratedIDs()
+
+	for _, action := range cfg.Actions {
+		if action.idGenerated && counts[action.Title] == 1 {
+			action.ID = ActionIDFromTitle(action.Title)
+		}
+	}
+}
+
+func (cfg *Config) titleCountsOfActionsWithGeneratedIDs() map[string]int {
+	counts := make(map[string]int)
+
+	for _, action := range cfg.Actions {
+		if action.idGenerated {
+			counts[action.Title]++
+		}
+	}
+
+	return counts
+}
+
+// ActionIDFromTitle returns the ID given to an action that has no id in the
+// config.
+func ActionIDFromTitle(title string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(title)))
 }
