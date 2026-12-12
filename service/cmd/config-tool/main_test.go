@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,4 +41,80 @@ func TestWriteFileAtomicKeepsModeAndLeavesNoTempFile(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1, "no temporary file may be left behind")
+}
+
+func TestWriteFileAtomicWritesThroughSymlink(t *testing.T) {
+	targetDir := t.TempDir()
+	linkDir := t.TempDir()
+	target := filepath.Join(targetDir, "config.yaml")
+	link := filepath.Join(linkDir, "config.yaml")
+	require.NoError(t, os.WriteFile(target, []byte("old: true\n"), 0o600))
+	require.NoError(t, os.Symlink(target, link))
+
+	require.NoError(t, writeFileAtomic(link, []byte("new: true\n")))
+
+	data, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "new: true\n", string(data), "the link target holds the new config")
+
+	info, err := os.Lstat(link)
+	require.NoError(t, err)
+	assert.Equal(t, os.ModeSymlink, info.Mode()&os.ModeSymlink, "the link is kept")
+
+	entries, err := os.ReadDir(targetDir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "no temporary file may be left behind")
+}
+
+func TestWriteFileAtomicGivesTempFileTheOriginalOwner(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte("old: true\n"), 0o600))
+
+	wantUID, wantGID, ok := fileOwnerOf(configPath)
+	if !ok {
+		t.Skip("file ownership is not available on this platform")
+	}
+
+	var gotUID, gotGID int
+	called := false
+	stubChown(t, func(f *os.File, uid, gid int) error {
+		called = true
+		gotUID, gotGID = uid, gid
+		return f.Chown(uid, gid)
+	})
+
+	require.NoError(t, writeFileAtomic(configPath, []byte("new: true\n")))
+
+	assert.True(t, called, "the temporary file is given the original owner")
+	assert.Equal(t, wantUID, gotUID)
+	assert.Equal(t, wantGID, gotGID)
+}
+
+func TestWriteFileAtomicKeepsConfigWhenOwnerCannotBeKept(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte("old: true\n"), 0o600))
+
+	if _, _, ok := fileOwnerOf(configPath); !ok {
+		t.Skip("file ownership is not available on this platform")
+	}
+
+	stubChown(t, func(*os.File, int, int) error { return errors.New("operation not permitted") })
+
+	require.Error(t, writeFileAtomic(configPath, []byte("new: true\n")))
+
+	data, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, "old: true\n", string(data), "the config is not replaced")
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "no temporary file may be left behind")
+}
+
+func stubChown(t *testing.T, fn func(*os.File, int, int) error) {
+	t.Helper()
+	orig := chownFile
+	chownFile = fn
+	t.Cleanup(func() { chownFile = orig })
 }
