@@ -18,7 +18,7 @@ func TestWebhookWithEmptySecretRefusesRequests(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte(""))
 	mac.Write(body)
 
-	for _, authType := range []string{"hmac-sha256", "hmac-sha1", "bearer", "basic"} {
+	for _, authType := range []string{"hmac-sha256", "hmac-sha1", "bearer", "basic"} { // DevSkim: ignore DS126858
 		t.Run(authType, func(t *testing.T) {
 			req := unauthenticatedWebhookRequest(t)
 			req.Header.Set("X-Webhook-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
