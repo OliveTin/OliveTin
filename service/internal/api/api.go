@@ -29,6 +29,7 @@ import (
 	entities "github.com/OliveTin/OliveTin/internal/entities"
 	executor "github.com/OliveTin/OliveTin/internal/executor"
 	installationinfo "github.com/OliveTin/OliveTin/internal/installationinfo"
+	logfilter "github.com/OliveTin/OliveTin/internal/logfilter"
 	"github.com/OliveTin/OliveTin/internal/tpl"
 	connectproto "go.akshayshah.org/connectproto"
 )
@@ -713,9 +714,9 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	user := auth.UserFromApiCall(ctx, req, api.cfg)
 
 	pageSize := resolveLogsPageSize(req.Msg.GetPageSize(), api.cfg.LogHistoryPageSize)
-	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
+	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(ctx, api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, connect.NewError(logFilterErrorCode(err), err)
 	}
 	ret := &apiv1.GetLogsResponse{}
 	for _, le := range logEntries {
@@ -726,6 +727,20 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	ret.TotalCount = paging.TotalCount
 	ret.StartOffset = paging.StartOffset
 	return connect.NewResponse(ret), nil
+}
+
+// logFilterErrorCode keeps invalid filters as invalid_argument, and reports a
+// filter that ran out of budget or was cancelled with a matching code.
+func logFilterErrorCode(err error) connect.Code {
+	switch {
+	case errors.Is(err, logfilter.ErrScanBudgetExceeded):
+		return connect.CodeResourceExhausted
+	case errors.Is(err, ctx.Canceled):
+		return connect.CodeCanceled
+	case errors.Is(err, ctx.DeadlineExceeded):
+		return connect.CodeDeadlineExceeded
+	}
+	return connect.CodeInvalidArgument
 }
 
 // isValidLogEntry checks if a log entry has all required fields populated.

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,32 @@ func TestGetLogsInvalidFilterReturnsError(t *testing.T) {
 	}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+func TestGetLogsFilterStopsAfterScanBudget(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Actions = []*config.Action{{Title: "Noisy", Shell: "echo noisy"}}
+	cfg.Sanitize()
+
+	ex := executor.DefaultExecutor(cfg)
+	ex.RebuildActionMap()
+	binding := ex.FindBindingWithNoEntity(cfg.Actions[0])
+	require.NotNil(t, binding)
+
+	output := strings.Repeat("Some Log Line Output\n", 1<<20/21)
+	for range 40 {
+		entry := finishedLogEntry(binding, "Noisy", "Completed")
+		entry.Output = output
+		ex.SetLog(entry.ExecutionTrackingID, entry)
+	}
+
+	ts, client := getNewTestServerAndClientWithExecutor(cfg, ex)
+	defer ts.Close()
+
+	filter := strings.TrimSuffix(strings.Repeat(`includes(Output,"zq")||`, 20), "||")
+	_, err := client.GetLogs(context.Background(), connect.NewRequest(&apiv1.GetLogsRequest{Filter: filter}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
 }
 
 func finishedLogEntry(binding *executor.ActionBinding, title, status string) *executor.InternalLogEntry {
