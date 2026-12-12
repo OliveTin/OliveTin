@@ -45,7 +45,7 @@ the setting. OliveTin keeps running, apart from the first row below.
 | `authJwtAud`, `authJwtHmacSecret`, `authJwtCertsUrl`, `authJwtPubKeyPath` | JWT authentication is turned off, so every JWT is refused.
 | `authRequireGuestsToLogin` | Treated as `true`, so guests must log in.
 | `authOAuth2Providers.<name>.clientId`, `authOAuth2Providers.<name>.clientSecret` | That OAuth2 provider is turned off.
-| `secret` of an `execOnWebhook` entry | The secret is cleared, so the webhook refuses every request (unless its `authType` is `none`).
+| `secret` of an `execOnWebhook` entry, including in a dashboard `inlineAction` | The secret is cleared, so the webhook refuses every request (unless its `authType` is `none`).
 |===
 
 This applies even when the variable is only part of the value, for example `"${{ BIND_HOST }}:1337"` or `"${{ SECRET }}-suffix"`.
