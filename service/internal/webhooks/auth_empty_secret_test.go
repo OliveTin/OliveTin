@@ -29,7 +29,7 @@ var emptySecretCredentials = map[string]func(*http.Request){
 		req.Header.Set("X-Webhook-Signature", "sha256="+signWithEmptyKey(sha256.New))
 	},
 	"hmac-sha1": func(req *http.Request) { // DevSkim: ignore DS126858
-		req.Header.Set("X-Webhook-Signature", "sha1="+signWithEmptyKey(sha1.New))
+		req.Header.Set("X-Webhook-Signature", "sha1="+signWithEmptyKey(sha1.New)) // DevSkim: ignore DS126858
 	},
 	"bearer": func(req *http.Request) {
 		req.Header.Set("Authorization", "Bearer ")
