@@ -16,6 +16,8 @@ user@host: curl -X POST "http://olivetin-server:1337/api/LocalUserLogin" -H "acc
 
 You can see from the above example that the header response sets a cookie called "olivetin-sid-local" to a UUID which is your session ID. You must include this cookie with future requests to authenticate yourself.
 
+A `username` longer than 256 bytes is refused with the Connect error code `invalid_argument`, before the password is checked.
+
 You can also that the body of the response is a JSON object with a simple `success` key, which will be `true` if the login was successful, and `false` if it was not.
 
 == Check login with `WhoAmI`

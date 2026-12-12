@@ -343,3 +343,16 @@ func TestSanitizeReportsUnknownDefaultOnClickOnce(t *testing.T) {
 		assert.Empty(t, issue.ActionTitle, "Only defaultOnClick is reported, not each action inheriting it")
 	}
 }
+
+func TestSanitizeLogOutputMaxBytes(t *testing.T) {
+	cfg := DefaultConfig()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 0
+	cfg.Sanitize()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 4096
+	cfg.Sanitize()
+	assert.Equal(t, 4096, cfg.LogOutputMaxBytes)
+}
