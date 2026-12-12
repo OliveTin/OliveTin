@@ -18,12 +18,42 @@ While loading the config file, Olivetin will substitute the value of the named e
 If the variable is unset, Olivetin will use an empty string as the value and log a warning. This syntax works even for
 configuration values that aren't strings, as long as the final string value can be converted to the proper type.
 
+Some settings are not safe to leave empty, so an unset variable in them is handled differently. See
+<<unset-security-settings>>.
+
 == Notes
 
 . These variables are read while loading the config file. Changes in the environment won't be reflected until the config
 file is reloaded. If you want to read environment variables at execution time in your action's `shell` line, make sure
 to use regular shell syntax, i.e., `$FOO` rather than `${{ FOO }}`. See xref:args/env.adoc[environment variables]
 for info on using environment variables in your actions.
+
+[#unset-security-settings]
+== Unset variables in security settings
+
+An empty value would make some settings less safe: an empty `authJwtAud` skips the audience check, and an empty host in a
+listen address listens on every network interface. If one of these settings uses `${{ VAR }}` and `VAR` is not set,
+OliveTin turns the feature off instead, logs an error, and the Diagnostics page shows an `env_unset` error that names
+the setting. OliveTin keeps running, apart from the first row below.
+
+[cols="1,2"]
+|===
+| Setting | What happens when it uses an unset variable
+
+| `listenAddressSingleHTTPFrontend` | OliveTin refuses to start. The `PORT` environment variable does not override this.
+| `listenAddressPrometheus` | The Prometheus listener is not started.
+| `authJwtAud`, `authJwtHmacSecret`, `authJwtCertsUrl`, `authJwtPubKeyPath` | JWT authentication is turned off, so every JWT is refused.
+| `authRequireGuestsToLogin` | Treated as `true`, so guests must log in.
+| `authOAuth2Providers.<name>.clientId`, `authOAuth2Providers.<name>.clientSecret` | That OAuth2 provider is turned off.
+| `secret` of an `execOnWebhook` entry | The secret is cleared, so the webhook refuses every request (unless its `authType` is `none`).
+|===
+
+This applies even when the variable is only part of the value, for example `"${{ BIND_HOST }}:1337"` or `"${{ SECRET }}-suffix"`.
+
+`{{ .Env.VAR }}` is only expanded in local user passwords and API keys (see <<local-user-credentials>>). If
+`authJwtHmacSecret`, `authJwtAud`, an OAuth2 `clientSecret` or a webhook `secret` contains `{{`, OliveTin does not use the
+text as a secret. It turns the feature off as in the table above, and the Diagnostics page shows a `secret_template_text`
+error. Use `${{ VAR }}` in these settings instead.
 
 [#local-user-credentials]
 == Local user passwords and API keys
