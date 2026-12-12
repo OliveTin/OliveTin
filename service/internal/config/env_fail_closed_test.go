@@ -296,3 +296,111 @@ authoauth2providers:
 	assert.NotContains(t, cfg.AuthOAuth2Providers, "Prod")
 	assertOneErrorIssue(t, configissues.CodeEnvUnset)
 }
+
+func TestUnsetEnvInDashboardInlineActionWebhookSecretClearsSecret(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+dashboards:
+  - title: top
+    contents:
+      - title: direct
+        inlineAction:
+          shell: echo direct
+          execOnWebhook:
+            - authType: bearer
+              secret: "${{ `+unsetEnvVar+` }}-weak"
+      - title: folder
+        contents:
+          - title: nested
+            inlineAction:
+              shell: echo nested
+              execOnWebhook:
+                - authType: bearer
+                  secret: "keep-me"
+                - authType: bearer
+                  secret: "${{ `+unsetEnvVar+` }}-weak"
+`)
+
+	direct := cfg.Dashboards[0].Contents[0].InlineAction
+	nested := cfg.Dashboards[0].Contents[1].Contents[0].InlineAction
+	assert.Empty(t, direct.ExecOnWebhook[0].Secret)
+	assert.Equal(t, "keep-me", nested.ExecOnWebhook[0].Secret)
+	assert.Empty(t, nested.ExecOnWebhook[1].Secret)
+	assert.Len(t, stickyIssuesWithCode(configissues.CodeEnvUnset), 2)
+
+	for _, action := range cfg.Actions {
+		for _, hook := range action.ExecOnWebhook {
+			assert.NotEqual(t, "-weak", hook.Secret)
+		}
+	}
+}
+
+func TestTemplateTextInDashboardInlineActionWebhookSecretClearsSecret(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+dashboards:
+  - title: top
+    contents:
+      - title: direct
+        inlineAction:
+          shell: echo direct
+          execOnWebhook:
+            - authType: bearer
+              secret: "{{ .Env.HOOK_SECRET }}"
+`)
+
+	assert.Empty(t, cfg.Dashboards[0].Contents[0].InlineAction.ExecOnWebhook[0].Secret)
+	assertOneErrorIssue(t, configissues.CodeSecretTemplateText)
+}
+
+func TestUnsetEnvInIncludedWebhookSecretsClearsSecrets(t *testing.T) {
+	require.NoError(t, os.Unsetenv(unsetEnvVar))
+	t.Cleanup(configissues.BeginConfigLoad)
+
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "conf.d"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "conf.d", "hooks.yaml"), []byte(`
+actions:
+  - title: included
+    shell: echo
+    execOnWebhook:
+      - authType: bearer
+        secret: "${{ `+unsetEnvVar+` }}-weak"
+dashboards:
+  - title: included
+    contents:
+      - title: inline
+        inlineAction:
+          shell: echo inline
+          execOnWebhook:
+            - authType: bearer
+              secret: "${{ `+unsetEnvVar+` }}-weak"
+`), 0o600))
+
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+include: conf.d
+actions:
+  - title: base
+    shell: echo
+    execOnWebhook:
+      - authType: bearer
+        secret: "keep-me"
+dashboards:
+  - title: base
+    contents:
+      - title: plain
+`), 0o600))
+
+	k := koanf.New(".")
+	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
+
+	cfg := DefaultConfig()
+	require.True(t, loadSource(cfg, k, path))
+
+	secrets := []string{}
+	for _, action := range cfg.Actions {
+		for _, hook := range action.ExecOnWebhook {
+			secrets = append(secrets, hook.Secret)
+		}
+	}
+	assert.ElementsMatch(t, []string{"keep-me", "", ""}, secrets)
+}

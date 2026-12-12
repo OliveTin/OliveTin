@@ -263,14 +263,36 @@ func oauth2ProviderIsUnsafe(name string, provider *OAuth2Provider, refs unsetEnv
 	return unset
 }
 
+// Actions are defined in the actions list, including actions from included
+// files, which are appended to it before decoding, and as inline actions in
+// dashboards, which Sanitize later adds to the actions list.
 func failClosedWebhooks(cfg *Config, refs unsetEnvRefs) {
 	for actionIdx, action := range cfg.Actions {
-		if action == nil {
+		failClosedActionWebhooks(action, fmt.Sprintf("actions.%d", actionIdx), refs)
+	}
+
+	failClosedDashboardWebhooks(cfg.Dashboards, "dashboards", refs)
+}
+
+func failClosedDashboardWebhooks(components []*DashboardComponent, path string, refs unsetEnvRefs) {
+	for idx, component := range components {
+		if component == nil {
 			continue
 		}
-		for hookIdx := range action.ExecOnWebhook {
-			failClosedWebhook(&action.ExecOnWebhook[hookIdx], fmt.Sprintf("actions.%d.execOnWebhook.%d.secret", actionIdx, hookIdx), refs)
-		}
+
+		componentPath := fmt.Sprintf("%s.%d", path, idx)
+		failClosedActionWebhooks(component.InlineAction, componentPath+".inlineAction", refs)
+		failClosedDashboardWebhooks(component.Contents, componentPath+".contents", refs)
+	}
+}
+
+func failClosedActionWebhooks(action *Action, path string, refs unsetEnvRefs) {
+	if action == nil {
+		return
+	}
+
+	for hookIdx := range action.ExecOnWebhook {
+		failClosedWebhook(&action.ExecOnWebhook[hookIdx], fmt.Sprintf("%s.execOnWebhook.%d.secret", path, hookIdx), refs)
 	}
 }
 
