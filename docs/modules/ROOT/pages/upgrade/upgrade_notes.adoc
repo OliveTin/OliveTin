@@ -6,6 +6,15 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#next-release]
 == Next release (unreleased)
 
+[#api-request-size-limit]
+=== API requests larger than 4 MiB are now refused
+
+OliveTin now refuses an API request whose body is larger than 4 MiB, measured both as sent and after decompression (for example `Content-Encoding: gzip`). The client gets the Connect error code `resource_exhausted`. Before, the API read and decompressed request bodies of any size.
+
+Local user logins with a `username` longer than 256 bytes are also refused, with `invalid_argument`, before the password is checked. This means a local user whose `username` in `authLocalUsers` is longer than 256 bytes can no longer log in. If you have one, shorten the `username` in `config.yaml`, and update any clients or scripts that log in with it. When a login fails, at most the first 64 characters of the username are written to the log, with control characters such as new lines escaped.
+
+The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
+
 [#oauth2-sessions-per-user]
 === OAuth2 sessions are limited per user, and end when their provider is removed
 
