@@ -29,6 +29,7 @@ WARN Blocked from executing. This would mean this action is running 2 times conc
 
 Naturally, you can set `maxConcurrent` to `3` or some other number, to limit the amount of times the action executes at once.
 
+[#action-groups]
 == Action groups
 
 Sometimes you need to limit concurrency across several different actions. For example, Unity only allows one build at a time, but you might have separate actions for different platforms.
@@ -70,3 +71,5 @@ Per-action `maxConcurrent` still applies to actions that are not in a group. For
 Actions that are not in a group are never queued. They only use their own `maxConcurrent` limit (default `1`).
 
 The queue is held in memory. If OliveTin restarts while actions are queued, those queued requests are not preserved.
+
+If the config is reloaded while a request is queued, the request runs the action as it is configured when it leaves the queue, and the action's current ACLs are checked against the user's current ACLs. If the action has been removed from the config, the queued request is blocked and does not run.

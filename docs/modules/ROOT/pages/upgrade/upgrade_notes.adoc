@@ -3,6 +3,18 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+[#next-release]
+== Next release (unreleased)
+
+[#current-action-for-logs-and-queue]
+=== Past logs and queued runs follow the action as it is configured now
+
+Who can see an execution's logs and output, or kill it, used to be checked against the action as it was when it ran, including logs loaded from `saveLogs` files. OliveTin now checks the action's current ACLs, looked up by its ID. Removing an action, or removing a group's access to an action, now also hides that action's past logs and output from those users, on the Logs pages, in the execution queue and through the API. Logs of actions that are no longer in the config are not shown to anyone.
+
+A run waiting in an action group queue used to run the action as it was when the run was queued, even if the config had been reloaded since. It now runs the current definition of the action, and the ACLs are checked again when it leaves the queue. If the action has been removed, the queued run is blocked and does not run.
+
+This affects you if you remove actions or change their `acls` and expect people to keep seeing older logs. To keep logs visible, keep the action in the config (it can be `hidden: true`) with an ACL that grants `logs`. See xref:security/acl.adoc[Access Control Lists] and xref:config.adoc#live-reload[Live reload].
+
 [#release-3000-24-1]
 == 3000.24.1
 
