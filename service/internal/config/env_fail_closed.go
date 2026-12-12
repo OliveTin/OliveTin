@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -18,44 +19,102 @@ type unsetEnvRef struct {
 	variable string
 }
 
-// unsetEnvRefs is keyed by the lower-cased config path, for example
-// actions.0.execonwebhook.1.secret, because config keys are matched without
-// regard to case when decoding.
+// unsetEnvRefs is keyed by config path, for example
+// actions.0.execOnWebhook.1.secret. The decoder matches config field names
+// without regard to case, so field names in the path are spelled as in the
+// koanf tags, whatever case the config file uses. Map keys, such as OAuth2
+// provider names, are matched exactly by the decoder, so they are kept as they
+// are written.
 type unsetEnvRefs map[string]unsetEnvRef
+
+var configType = reflect.TypeFor[Config]()
 
 func findUnsetEnvRefs(raw map[string]any) unsetEnvRefs {
 	refs := unsetEnvRefs{}
-	collectUnsetEnvFromMap("", raw, refs)
+	collectUnsetEnvFromMap("", raw, configType, refs)
 	return refs
 }
 
-func collectUnsetEnv(path string, value any, refs unsetEnvRefs) {
+// typ is the type the value is decoded into, or nil when it is not known.
+func collectUnsetEnv(path string, value any, typ reflect.Type, refs unsetEnvRefs) {
 	switch v := value.(type) {
 	case map[string]any:
-		collectUnsetEnvFromMap(path, v, refs)
+		collectUnsetEnvFromMap(path, v, typ, refs)
 	case []any:
-		collectUnsetEnvFromSlice(path, v, refs)
+		collectUnsetEnvFromSlice(path, v, typ, refs)
 	case string:
 		collectUnsetEnvFromString(path, v, refs)
 	}
 }
 
-func collectUnsetEnvFromMap(path string, values map[string]any, refs unsetEnvRefs) {
+func collectUnsetEnvFromMap(path string, values map[string]any, typ reflect.Type, refs unsetEnvRefs) {
 	for key, value := range values {
-		collectUnsetEnv(joinConfigPath(path, key), value, refs)
+		name, valueType := decodedChild(typ, key)
+		collectUnsetEnv(joinConfigPath(path, name), value, valueType, refs)
 	}
 }
 
-func collectUnsetEnvFromSlice(path string, values []any, refs unsetEnvRefs) {
+func collectUnsetEnvFromSlice(path string, values []any, typ reflect.Type, refs unsetEnvRefs) {
+	elemType := sliceElemType(typ)
 	for idx, value := range values {
-		collectUnsetEnv(joinConfigPath(path, strconv.Itoa(idx)), value, refs)
+		collectUnsetEnv(joinConfigPath(path, strconv.Itoa(idx)), value, elemType, refs)
 	}
 }
 
 func collectUnsetEnvFromString(path string, value string, refs unsetEnvRefs) {
 	if variable := firstUnsetEnvVariable(value); variable != "" {
-		refs[strings.ToLower(path)] = unsetEnvRef{key: path, variable: variable}
+		refs[path] = unsetEnvRef{key: path, variable: variable}
 	}
+}
+
+func derefType(typ reflect.Type) reflect.Type {
+	for typ != nil && typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	return typ
+}
+
+func sliceElemType(typ reflect.Type) reflect.Type {
+	typ = derefType(typ)
+	if typ == nil || typ.Kind() != reflect.Slice {
+		return nil
+	}
+	return typ.Elem()
+}
+
+// decodedChild returns the name of key as the decoder sees it, and the type its
+// value is decoded into. A key that is not a known field keeps its spelling.
+func decodedChild(typ reflect.Type, key string) (string, reflect.Type) {
+	typ = derefType(typ)
+	if typ == nil {
+		return key, nil
+	}
+
+	switch typ.Kind() {
+	case reflect.Struct:
+		return structFieldChild(typ, key)
+	case reflect.Map:
+		return key, typ.Elem()
+	}
+
+	return key, nil
+}
+
+func structFieldChild(typ reflect.Type, key string) (string, reflect.Type) {
+	for field := range typ.Fields() {
+		if name := decodedFieldName(field); strings.EqualFold(name, key) {
+			return name, field.Type
+		}
+	}
+	return key, nil
+}
+
+func decodedFieldName(field reflect.StructField) string {
+	name, _, _ := strings.Cut(field.Tag.Get("koanf"), ",")
+	if name == "" {
+		return field.Name
+	}
+	return name
 }
 
 func joinConfigPath(path string, key string) string {
@@ -77,9 +136,8 @@ func firstUnsetEnvVariable(value string) string {
 // take removes and returns the reference for a config path, so that the
 // settings that are handled here are not reported a second time as warnings.
 func (refs unsetEnvRefs) take(path string) (unsetEnvRef, bool) {
-	key := strings.ToLower(path)
-	ref, found := refs[key]
-	delete(refs, key)
+	ref, found := refs[path]
+	delete(refs, path)
 	return ref, found
 }
 

@@ -264,3 +264,35 @@ actions:
 	assert.NotContains(t, cfg.AuthOAuth2Providers, "broken")
 	assert.Empty(t, cfg.Actions[0].ExecOnWebhook[0].Secret)
 }
+
+// Provider names are map keys, which are matched exactly when decoding, so
+// providers whose names differ only in case are different providers.
+func TestUnsetEnvInOAuth2ProviderRemovesOnlyThatProviderWhenNamesDifferInCase(t *testing.T) {
+	// Map iteration order is random, so load several times.
+	for range 20 {
+		cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  Prod:
+    clientId: id
+    clientSecret: "${{ `+unsetEnvVar+` }}"
+  prod:
+    clientId: id
+    clientSecret: secret
+`)
+
+		require.NotContains(t, cfg.AuthOAuth2Providers, "Prod")
+		require.Contains(t, cfg.AuthOAuth2Providers, "prod")
+	}
+}
+
+func TestUnsetEnvMatchesConfigFieldNamesWithoutRegardToCase(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authoauth2providers:
+  Prod:
+    clientid: id
+    CLIENTSECRET: "${{ `+unsetEnvVar+` }}"
+`)
+
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "Prod")
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
