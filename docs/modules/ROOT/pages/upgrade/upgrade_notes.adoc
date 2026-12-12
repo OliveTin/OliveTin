@@ -3,6 +3,18 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+[#next-release]
+== Next release (unreleased)
+
+[#api-request-size-limit]
+=== API requests larger than 4 MiB are now refused
+
+OliveTin now refuses an API request whose body is larger than 4 MiB, measured both as sent and after decompression (for example `Content-Encoding: gzip`). The client gets the Connect error code `resource_exhausted`. Before, the API read and decompressed request bodies of any size.
+
+Local user logins with a `username` longer than 256 bytes are also refused, with `invalid_argument`, before the password is checked. When a login fails, at most the first 64 characters of the username are written to the log, with control characters such as new lines escaped.
+
+The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
+
 [#release-3000-24-1]
 == 3000.24.1
 
