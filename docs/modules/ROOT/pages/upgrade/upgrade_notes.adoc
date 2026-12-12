@@ -8,7 +8,7 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#entity-values-escaped-in-html]
 === Entity values are HTML-escaped in display titles and action icons
 
-Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Action titles, commands and other plain-text uses are unchanged.
+Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Values are escaped for where they appear, so a value in a `src` or `href` attribute is percent-encoded, and a `javascript:` URL is replaced with `#ZgotmplZ`. A display title or icon that uses entity values and is not well-formed HTML, for example one that ends inside an unclosed tag, is now shown as empty, with an error in the log. Action titles, commands and other plain-text uses are unchanged.
 
 This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
 

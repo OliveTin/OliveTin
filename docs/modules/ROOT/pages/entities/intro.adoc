@@ -51,6 +51,8 @@ Display titles (`type: display`) and action icons are shown as HTML in the web U
 
 Here `<strong>` is rendered, and the value of `State` is shown as text inside it.
 
+Values are escaped for where they appear in the HTML. In an attribute, quoted or not, a value cannot add more attributes. In a URL attribute such as `src` or `href`, characters such as spaces are percent-encoded, and a value that starts with an unsafe scheme such as `javascript:` is replaced with `#ZgotmplZ`. Quote your attributes anyway, as in `<img src="/custom-webui/icons/{{ .CurrentEntity.state }}.png" />`. If a template that uses entity values is not well-formed HTML, for example it ends inside an unclosed tag, it is shown as empty and OliveTin logs an error. `.Env` values are not escaped, because they come from you, like the rest of the config.
+
 Action titles, fieldset titles and directory titles are shown as plain text, so their entity values are not escaped. Values substituted into `shell` and other commands are not escaped either.
 
 If your entity files contain HTML that you want rendered, for example a display that shows an entity's `content` field as markup, set this at the top level of `config.yaml`:
