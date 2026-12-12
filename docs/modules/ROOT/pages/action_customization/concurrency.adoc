@@ -72,4 +72,4 @@ Actions that are not in a group are never queued. They only use their own `maxCo
 
 The queue is held in memory. If OliveTin restarts while actions are queued, those queued requests are not preserved.
 
-If the config is reloaded while a request is queued, the request runs the action as it is configured when it leaves the queue, and the action's current ACLs are checked against the user's current ACLs. If the action has been removed from the config, the queued request is blocked and does not run.
+If the config is reloaded while a request is queued, the request runs the action as it is configured when it leaves the queue, and the action's current ACLs are checked against the user's current ACLs. It leaves the queue only when the groups the action is in now have room, so if a reload moves the action to another group, the request waits for that group. If the action has been removed from the config, the queued request is blocked and does not run.

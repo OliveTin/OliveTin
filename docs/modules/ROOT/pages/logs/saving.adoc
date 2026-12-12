@@ -72,7 +72,7 @@ actionicon: '&#x1F600;'
 actionid: d3cf6e25-8bab-432d-b4f9-e6f531b2b67b
 ----
 
-When OliveTin loads saved results, it links each log to the action that is configured now with the same ID (or, failing that, the same title). The copy of the action saved in the file, including its ACLs, is not used. Who can see a loaded log depends on the action's current `acls`, and logs of actions that are no longer in the config are not shown.
+When OliveTin loads saved results, it links each log to the action that is configured now with the same ID (see xref:action_customization/ids.adoc[Action IDs]). It does not match logs by title. The copy of the action saved in the file, including its ACLs, is not used. Who can see a loaded log depends on the action's current `acls`, and logs of actions that are no longer in the config, or whose ID has changed, are not shown.
 
 * **output (.log)** - this just captures the output - stdout, stderr from an execution,
 +
