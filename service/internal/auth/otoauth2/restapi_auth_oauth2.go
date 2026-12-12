@@ -2,11 +2,14 @@ package otoauth2
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,18 +26,18 @@ import (
 
 type OAuth2Handler struct {
 	cfg                 *config.Config
-	pendingStates       map[string]*oauth2PendingState
 	sessions            map[string]*oauth2Session
 	registeredProviders map[string]*oauth2.Config
+	stateKey            []byte
 	mu                  sync.RWMutex
 }
 
 func NewOAuth2Handler(cfg *config.Config) *OAuth2Handler {
 	h := &OAuth2Handler{
-		cfg: cfg,
+		cfg:      cfg,
+		stateKey: newStateKey(),
 	}
 
-	h.pendingStates = make(map[string]*oauth2PendingState)
 	h.sessions = make(map[string]*oauth2Session)
 	h.registeredProviders = make(map[string]*oauth2.Config)
 
@@ -60,10 +63,22 @@ func NewOAuth2Handler(cfg *config.Config) *OAuth2Handler {
 	return h
 }
 
+// newStateKey returns the key that signs login state cookies. It is random
+// and only kept in memory, so a restart invalidates logins that are in
+// progress, as before.
+func newStateKey() []byte {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key) // crypto/rand.Read never returns an error; it panics instead.
+	return key
+}
+
+// oauth2PendingState is a login that has been started but not finished. It
+// is not stored on the server: it travels in a signed cookie, so starting a
+// login costs the server nothing.
 type oauth2PendingState struct {
-	createdAt      time.Time
-	providerConfig *oauth2.Config
-	providerName   string
+	State        string `json:"s"`
+	ProviderName string `json:"p"`
+	ExpiresAt    int64  `json:"e"`
 }
 
 type oauth2Session struct {
@@ -78,9 +93,11 @@ const (
 	oauthSessionCookieName = "olivetin-sid-oauth"
 	oauthStateMaxAge       = 900 // seconds; CSRF pending window
 	oauthSessionMaxAge     = 900 // seconds; authenticated session lifetime
-	oauthStateMaxEntries   = 10000
+	oauthSessionMaxPerUser = 10  // per username and provider; the oldest is ended first
 	oauthSessionMaxEntries = 10000
 )
+
+var errInvalidStateCookie = errors.New("invalid OAuth state cookie")
 
 func assignIfEmpty(target *string, value string) {
 	if *target == "" {
@@ -108,44 +125,46 @@ func completeProviderConfig(providerName string, providerConfig *config.OAuth2Pr
 	}
 }
 
-func (h *OAuth2Handler) consumePendingOAuthCallback(w http.ResponseWriter, r *http.Request) (*oauth2PendingState, string, *config.OAuth2Provider, bool) {
-	pending, state, ok := h.consumePendingOAuthState(w, r)
+func (h *OAuth2Handler) consumePendingOAuthCallback(w http.ResponseWriter, r *http.Request) (*oauth2.Config, *config.OAuth2Provider, string, bool) {
+	pending, ok := h.consumePendingOAuthState(w, r)
 	if !ok {
-		return nil, state, nil, false
+		return nil, nil, "", false
 	}
 
-	providerConfig, ok := h.pendingProviderStillConfigured(w, state, pending.providerName)
+	oauthConfig, providerConfig, ok := h.pendingProviderStillConfigured(w, pending.ProviderName)
 	if !ok {
-		return nil, state, nil, false
+		return nil, nil, "", false
 	}
 
-	return pending, state, providerConfig, true
+	return oauthConfig, providerConfig, pending.ProviderName, true
 }
 
 // A login can be started before a config reload removes its provider. The
 // callback is then refused, so that removing a provider stops it being used.
-func (h *OAuth2Handler) pendingProviderStillConfigured(w http.ResponseWriter, state string, providerName string) (*config.OAuth2Provider, bool) {
-	providerConfig := h.cfg.AuthOAuth2Providers[providerName]
-	if providerConfig != nil {
-		return providerConfig, true
+func (h *OAuth2Handler) pendingProviderStillConfigured(w http.ResponseWriter, providerName string) (*oauth2.Config, *config.OAuth2Provider, bool) {
+	oauthConfig, err := h.getOAuth2Config(providerName)
+	if err == nil {
+		return oauthConfig, h.cfg.AuthOAuth2Providers[providerName], true
 	}
-
-	h.mu.Lock()
-	h.deletePendingStateLocked(state)
-	h.mu.Unlock()
 
 	log.WithFields(log.Fields{
 		"provider": providerName,
 	}).Warn("OAuth2 callback for a provider that is no longer configured")
 	http.Error(w, "OAuth2 provider is no longer configured", http.StatusBadRequest)
 
-	return nil, false
+	return nil, nil, false
+}
+
+// providerConfigured reads the live config, because a reload can remove a
+// provider after the handler was built.
+func (h *OAuth2Handler) providerConfigured(providerName string) bool {
+	return h.cfg != nil && h.cfg.AuthOAuth2Providers[providerName] != nil
 }
 
 func (h *OAuth2Handler) getOAuth2Config(providerName string) (*oauth2.Config, error) {
 	config, ok := h.registeredProviders[providerName]
 
-	if !ok {
+	if !ok || !h.providerConfigured(providerName) {
 		return nil, fmt.Errorf("provider not found in config: %v", providerName)
 	}
 
@@ -185,41 +204,68 @@ func (h *OAuth2Handler) clearOAuthCookie(w http.ResponseWriter, r *http.Request,
 	h.setOAuthCookie(w, r, name, "", -1)
 }
 
-func (h *OAuth2Handler) deletePendingStateLocked(state string) {
-	delete(h.pendingStates, state)
+func (h *OAuth2Handler) signState(payload string) string {
+	mac := hmac.New(sha256.New, h.stateKey)
+	mac.Write([]byte(payload))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (h *OAuth2Handler) sweepExpiredOAuthEntriesLocked(now time.Time) {
-	h.sweepExpiredPendingStatesLocked(now)
-	h.sweepExpiredSessionsLocked(now)
-}
-
-func (h *OAuth2Handler) sweepExpiredPendingStatesLocked(now time.Time) {
-	pendingCutoff := now.Add(-oauthStateMaxAge * time.Second)
-	for state, entry := range h.pendingStates {
-		if entry.createdAt.Before(pendingCutoff) {
-			delete(h.pendingStates, state)
-		}
+// encodeStateCookie returns "<payload>.<signature>", both base64url.
+func (h *OAuth2Handler) encodeStateCookie(pending *oauth2PendingState) (string, error) {
+	raw, err := json.Marshal(pending)
+	if err != nil {
+		return "", err
 	}
+
+	payload := base64.RawURLEncoding.EncodeToString(raw)
+
+	return payload + "." + h.signState(payload), nil
 }
 
-func (h *OAuth2Handler) sweepExpiredSessionsLocked(now time.Time) {
-	sessionCutoff := now.Add(-oauthSessionMaxAge * time.Second)
-	for sid, entry := range h.sessions {
-		if entry.createdAt.Before(sessionCutoff) {
-			delete(h.sessions, sid)
-		}
+func (h *OAuth2Handler) verifiedStatePayload(value string) (string, error) {
+	payload, signature, found := strings.Cut(value, ".")
+	if !found || !hmac.Equal([]byte(signature), []byte(h.signState(payload))) {
+		return "", errInvalidStateCookie
 	}
+
+	return payload, nil
+}
+
+func (h *OAuth2Handler) decodeStateCookie(value string) (*oauth2PendingState, error) {
+	payload, err := h.verifiedStatePayload(value)
+	if err != nil {
+		return nil, err
+	}
+
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		return nil, errInvalidStateCookie
+	}
+
+	pending := &oauth2PendingState{}
+	if err := json.Unmarshal(raw, pending); err != nil || pending.State == "" {
+		return nil, errInvalidStateCookie
+	}
+
+	return pending, nil
+}
+
+func (h *OAuth2Handler) newPendingStateCookie(providerName string) (string, string, error) {
+	state, err := randString(16)
+	if err != nil {
+		return "", "", err
+	}
+
+	cookieValue, err := h.encodeStateCookie(&oauth2PendingState{
+		State:        state,
+		ProviderName: providerName,
+		ExpiresAt:    time.Now().Add(oauthStateMaxAge * time.Second).Unix(),
+	})
+
+	return state, cookieValue, err
 }
 
 func (h *OAuth2Handler) HandleOAuthLogin(w http.ResponseWriter, r *http.Request) {
-	state, err := randString(16)
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
 	providerName := r.URL.Query().Get("provider")
 	provider, err := h.getOAuth2Config(providerName)
 
@@ -229,22 +275,14 @@ func (h *OAuth2Handler) HandleOAuthLogin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.mu.Lock()
-	h.sweepExpiredOAuthEntriesLocked(time.Now())
-	if len(h.pendingStates) >= oauthStateMaxEntries {
-		h.mu.Unlock()
-		http.Error(w, "OAuth login temporarily unavailable", http.StatusServiceUnavailable)
+	state, cookieValue, err := h.newPendingStateCookie(providerName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.pendingStates[state] = &oauth2PendingState{
-		providerConfig: provider,
-		providerName:   providerName,
-		createdAt:      time.Now(),
-	}
-	h.mu.Unlock()
 
 	// CSRF double-submit cookie only — never reuse this value as the session ID.
-	h.setOAuthCookie(w, r, oauthStateCookieName, state, oauthStateMaxAge)
+	h.setOAuthCookie(w, r, oauthStateCookieName, cookieValue, oauthStateMaxAge)
 
 	log.Infof("OAuth2 login redirect for provider %v", providerName)
 
@@ -252,61 +290,61 @@ func (h *OAuth2Handler) HandleOAuthLogin(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *OAuth2Handler) validateStateMatch(queryState, cookieState string) bool {
-	return queryState != "" && queryState == cookieState
+	return queryState != "" && hmac.Equal([]byte(queryState), []byte(cookieState))
 }
 
 func pendingStateExpired(pending *oauth2PendingState, now time.Time) bool {
-	return pending.createdAt.Before(now.Add(-oauthStateMaxAge * time.Second))
+	return now.Unix() > pending.ExpiresAt
 }
 
 func sessionExpired(session *oauth2Session, now time.Time) bool {
 	return session.createdAt.Before(now.Add(-oauthSessionMaxAge * time.Second))
 }
 
-func (h *OAuth2Handler) consumePendingOAuthState(w http.ResponseWriter, r *http.Request) (*oauth2PendingState, string, bool) {
+func (h *OAuth2Handler) readPendingStateCookie(w http.ResponseWriter, r *http.Request) (*oauth2PendingState, bool) {
 	cookie, err := r.Cookie(oauthStateCookieName)
 	if err != nil {
 		log.Errorf("Failed to get OAuth state cookie: %v", err)
 		http.Error(w, "State not found", http.StatusBadRequest)
-		return nil, "", false
+		return nil, false
 	}
 
-	state := cookie.Value
-	queryState := r.URL.Query().Get("state")
-
-	if !h.validateStateMatch(queryState, state) {
-		// Keep the cookie's pending state: an unrelated callback (different or
-		// missing query state) must not invalidate an in-flight login.
-		log.Errorf("OAuth2 state mismatch between query and cookie")
-		http.Error(w, "State mismatch", http.StatusBadRequest)
-		return nil, state, false
+	pending, err := h.decodeStateCookie(cookie.Value)
+	if err != nil {
+		h.clearOAuthCookie(w, r, oauthStateCookieName)
+		log.Errorf("OAuth2 state cookie rejected: %v", err)
+		http.Error(w, "State not valid", http.StatusBadRequest)
+		return nil, false
 	}
 
-	return h.loadValidPendingOAuthState(w, state)
+	return pending, true
 }
 
-func (h *OAuth2Handler) loadValidPendingOAuthState(w http.ResponseWriter, state string) (*oauth2PendingState, string, bool) {
-	h.mu.RLock()
-	pending, ok := h.pendingStates[state]
-	expired := ok && pendingStateExpired(pending, time.Now())
-	h.mu.RUnlock()
-
+// consumePendingOAuthState checks the state cookie against the callback, and
+// clears the cookie once it matches, so that each login state is used once.
+func (h *OAuth2Handler) consumePendingOAuthState(w http.ResponseWriter, r *http.Request) (*oauth2PendingState, bool) {
+	pending, ok := h.readPendingStateCookie(w, r)
 	if !ok {
-		log.Errorf("OAuth2 pending state not found on server")
-		http.Error(w, "State not found in server", http.StatusBadRequest)
-		return nil, state, false
+		return nil, false
 	}
 
-	if expired {
-		h.mu.Lock()
-		h.deletePendingStateLocked(state)
-		h.mu.Unlock()
+	if !h.validateStateMatch(r.URL.Query().Get("state"), pending.State) {
+		// Keep the cookie: an unrelated callback (different or missing query
+		// state) must not invalidate an in-flight login.
+		log.Errorf("OAuth2 state mismatch between query and cookie")
+		http.Error(w, "State mismatch", http.StatusBadRequest)
+		return nil, false
+	}
+
+	h.clearOAuthCookie(w, r, oauthStateCookieName)
+
+	if pendingStateExpired(pending, time.Now()) {
 		log.Errorf("OAuth2 pending state expired")
 		http.Error(w, "State expired", http.StatusBadRequest)
-		return nil, state, false
+		return nil, false
 	}
 
-	return pending, state, true
+	return pending, true
 }
 
 type HttpClientSettings struct {
@@ -384,21 +422,63 @@ func (h *OAuth2Handler) computeUsergroup(userinfo *UserInfo, providerConfig *con
 	return usergroup
 }
 
-func (h *OAuth2Handler) takeValidPendingStateLocked(state string, now time.Time) (*oauth2PendingState, error) {
-	pendingEntry, ok := h.pendingStates[state]
-	if !ok {
-		return nil, fmt.Errorf("pending OAuth state no longer exists")
+func (h *OAuth2Handler) sweepExpiredSessionsLocked(now time.Time) {
+	sessionCutoff := now.Add(-oauthSessionMaxAge * time.Second)
+	for sid, entry := range h.sessions {
+		if entry.createdAt.Before(sessionCutoff) {
+			delete(h.sessions, sid)
+		}
 	}
-	if pendingStateExpired(pendingEntry, now) {
-		h.deletePendingStateLocked(state)
-		return nil, fmt.Errorf("pending OAuth state expired")
-	}
-
-	h.deletePendingStateLocked(state)
-	return pendingEntry, nil
 }
 
-func (h *OAuth2Handler) issueOAuthSession(state, username, usergroup string) (string, error) {
+// oldestSessionLocked returns the oldest session that match accepts, and how
+// many sessions match.
+func (h *OAuth2Handler) oldestSessionLocked(match func(*oauth2Session) bool) (string, int) {
+	oldestID := ""
+	var oldest *oauth2Session
+	count := 0
+
+	for sid, session := range h.sessions {
+		if !match(session) {
+			continue
+		}
+
+		count++
+
+		if oldest == nil || session.createdAt.Before(oldest.createdAt) {
+			oldestID, oldest = sid, session
+		}
+	}
+
+	return oldestID, count
+}
+
+// evictOldestSessionsLocked ends the oldest matching sessions until fewer
+// than limit match, to make room for a new one.
+func (h *OAuth2Handler) evictOldestSessionsLocked(limit int, match func(*oauth2Session) bool) {
+	for {
+		oldestID, count := h.oldestSessionLocked(match)
+		if count < limit {
+			return
+		}
+
+		delete(h.sessions, oldestID)
+	}
+}
+
+func (h *OAuth2Handler) makeRoomForSessionLocked(username, providerName string) {
+	h.sweepExpiredSessionsLocked(time.Now())
+
+	h.evictOldestSessionsLocked(oauthSessionMaxPerUser, func(s *oauth2Session) bool {
+		return s.Username == username && s.providerName == providerName
+	})
+
+	h.evictOldestSessionsLocked(oauthSessionMaxEntries, func(*oauth2Session) bool {
+		return true
+	})
+}
+
+func (h *OAuth2Handler) issueOAuthSession(username, usergroup, providerName string) (string, error) {
 	sessionID, err := randString(16)
 	if err != nil {
 		return "", err
@@ -407,21 +487,13 @@ func (h *OAuth2Handler) issueOAuthSession(state, username, usergroup string) (st
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	h.sweepExpiredOAuthEntriesLocked(time.Now())
-	if len(h.sessions) >= oauthSessionMaxEntries {
-		return "", fmt.Errorf("OAuth session capacity exceeded")
-	}
-
-	pendingEntry, err := h.takeValidPendingStateLocked(state, time.Now())
-	if err != nil {
-		return "", err
-	}
+	h.makeRoomForSessionLocked(username, providerName)
 
 	h.sessions[sessionID] = &oauth2Session{
 		createdAt:    time.Now(),
 		Username:     username,
 		Usergroup:    usergroup,
-		providerName: pendingEntry.providerName,
+		providerName: providerName,
 	}
 
 	return sessionID, nil
@@ -430,7 +502,7 @@ func (h *OAuth2Handler) issueOAuthSession(state, username, usergroup string) (st
 func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	log.Infof("OAuth2 Callback received")
 
-	pending, state, providerConfig, ok := h.consumePendingOAuthCallback(w, r)
+	oauthConfig, providerConfig, providerName, ok := h.consumePendingOAuthCallback(w, r)
 	if !ok {
 		return
 	}
@@ -441,22 +513,16 @@ func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Reque
 	clientSettings := getOAuth2HttpClient(providerConfig)
 
 	ctx := context.Background()
-	tok, err := h.exchangeOAuthCode(ctx, pending.providerConfig, code, clientSettings)
+	tok, err := h.exchangeOAuthCode(ctx, oauthConfig, code, clientSettings)
 	if err != nil {
 		log.Errorf("Failed to exchange code: %v", err)
-		h.mu.Lock()
-		h.deletePendingStateLocked(state)
-		h.mu.Unlock()
 		http.Error(w, "Failed to exchange code", http.StatusBadRequest)
 		return
 	}
 
-	userInfoClient := h.createUserInfoClient(ctx, pending.providerConfig, tok, clientSettings)
+	userInfoClient := h.createUserInfoClient(ctx, oauthConfig, tok, clientSettings)
 	userinfo := getUserInfo(h.cfg, userInfoClient, providerConfig)
 	if userinfo.Username == "" {
-		h.mu.Lock()
-		h.deletePendingStateLocked(state)
-		h.mu.Unlock()
 		log.Errorf("OAuth2 user info returned empty username")
 		http.Error(w, "Failed to get user info", http.StatusBadRequest)
 		return
@@ -464,14 +530,13 @@ func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Reque
 
 	usergroup := h.computeUsergroup(userinfo, providerConfig)
 
-	sessionID, err := h.issueOAuthSession(state, userinfo.Username, usergroup)
+	sessionID, err := h.issueOAuthSession(userinfo.Username, usergroup, providerName)
 	if err != nil {
 		log.Errorf("Failed to issue OAuth session: %v", err)
 		http.Error(w, "Failed to create session", http.StatusInternalServerError)
 		return
 	}
 
-	h.clearOAuthCookie(w, r, oauthStateCookieName)
 	h.setOAuthCookie(w, r, oauthSessionCookieName, sessionID, oauthSessionMaxAge)
 
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -627,12 +692,7 @@ func (h *OAuth2Handler) lookupOAuth2UserBySession(sessionID string) (*authTypes.
 		h.mu.RUnlock()
 		return nil, false
 	}
-	if sessionExpired(session, time.Now()) {
-		h.mu.RUnlock()
-		h.deleteSessionIfExpired(sessionID)
-		return nil, false
-	}
-
+	usable := h.sessionUsable(session)
 	user := &authTypes.AuthenticatedUser{
 		Username:      session.Username,
 		UsergroupLine: session.Usergroup,
@@ -640,15 +700,27 @@ func (h *OAuth2Handler) lookupOAuth2UserBySession(sessionID string) (*authTypes.
 		SID:           sessionID,
 	}
 	h.mu.RUnlock()
+
+	if !usable {
+		h.deleteSessionIfUnusable(sessionID)
+		return nil, false
+	}
+
 	return user, true
 }
 
-func (h *OAuth2Handler) deleteSessionIfExpired(sessionID string) {
+// sessionUsable is false once a session has expired, or once a config reload
+// has removed the provider that the user logged in with.
+func (h *OAuth2Handler) sessionUsable(session *oauth2Session) bool {
+	return !sessionExpired(session, time.Now()) && h.providerConfigured(session.providerName)
+}
+
+func (h *OAuth2Handler) deleteSessionIfUnusable(sessionID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	session, found := h.sessions[sessionID]
-	if found && sessionExpired(session, time.Now()) {
+	if found && !h.sessionUsable(session) {
 		delete(h.sessions, sessionID)
 	}
 }
