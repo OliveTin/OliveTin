@@ -404,3 +404,117 @@ dashboards:
 	}
 	assert.ElementsMatch(t, []string{"keep-me", "", ""}, secrets)
 }
+
+// The decoder accepts a single mapping, or a single value, where a list is
+// expected, and decodes it as a list of one.
+func TestUnsetEnvInSingletonWebhookSecretClearsSecret(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+actions:
+  - title: hooked
+    shell: echo
+    execOnWebhook:
+      authType: bearer
+      secret: "${{ `+unsetEnvVar+` }}-weak"
+`)
+
+	require.Len(t, cfg.Actions[0].ExecOnWebhook, 1)
+	assert.Empty(t, cfg.Actions[0].ExecOnWebhook[0].Secret)
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInWebhookSecretsInSingletonListsClearsSecrets(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+actions:
+  title: hooked
+  shell: echo
+  execOnWebhook:
+    authType: bearer
+    secret: "${{ `+unsetEnvVar+` }}-weak"
+dashboards:
+  title: top
+  contents:
+    title: direct
+    inlineAction:
+      shell: echo direct
+      execOnWebhook:
+        authType: bearer
+        secret: "${{ `+unsetEnvVar+` }}-weak"
+`)
+
+	hooked := cfg.Actions[0].ExecOnWebhook
+	inline := cfg.Dashboards[0].Contents[0].InlineAction.ExecOnWebhook
+	require.Len(t, hooked, 1)
+	require.Len(t, inline, 1)
+	assert.Empty(t, hooked[0].Secret)
+	assert.Empty(t, inline[0].Secret)
+	assert.Len(t, stickyIssuesWithCode(configissues.CodeEnvUnset), 2)
+}
+
+func TestUnsetEnvInSingleValueListIsFoundAtFirstElement(t *testing.T) {
+	require.NoError(t, os.Unsetenv(unsetEnvVar))
+
+	refs := findUnsetEnvRefs(map[string]any{
+		"actions": map[string]any{"exec": "${{ " + unsetEnvVar + " }}"},
+	})
+
+	assert.Contains(t, refs, "actions.0.exec.0")
+}
+
+// The decoder also accepts a list of mappings where a mapping is expected, and
+// merges them.
+func TestUnsetEnvInOAuth2ProvidersWrittenAsListRemovesProvider(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  - github:
+      clientId: id
+      clientSecret: secret
+  - broken:
+      clientId: id
+      clientSecret: "${{ `+unsetEnvVar+` }}"
+`)
+
+	assert.Contains(t, cfg.AuthOAuth2Providers, "github")
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "broken")
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+const providerNameEnvVar = "OLIVETIN_TEST_PROVIDER_NAME"
+
+// Map keys are expanded too, so a provider is matched by its expanded name.
+func TestUnsetEnvInOAuth2ProviderNamedByEnvRemovesProvider(t *testing.T) {
+	t.Setenv(providerNameEnvVar, "Prod")
+
+	cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  github:
+    clientId: id
+    clientSecret: secret
+  "${{ `+providerNameEnvVar+` }}":
+    clientId: id
+    clientSecret: "${{ `+unsetEnvVar+` }}"
+`)
+
+	assert.Contains(t, cfg.AuthOAuth2Providers, "github")
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "Prod")
+	assertOneErrorIssue(t, configissues.CodeEnvUnset)
+}
+
+func TestUnsetEnvInOAuth2ProviderNameRemovesProvider(t *testing.T) {
+	for name, key := range map[string]string{"": "${{ " + unsetEnvVar + " }}", "-prod": "${{ " + unsetEnvVar + " }}-prod"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  github:
+    clientId: id
+    clientSecret: secret
+  "`+key+`":
+    clientId: id
+    clientSecret: secret
+`)
+
+			assert.Contains(t, cfg.AuthOAuth2Providers, "github")
+			assert.NotContains(t, cfg.AuthOAuth2Providers, name)
+			assertOneErrorIssue(t, configissues.CodeEnvUnset)
+		})
+	}
+}

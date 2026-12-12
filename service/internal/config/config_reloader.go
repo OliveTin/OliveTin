@@ -478,7 +478,11 @@ func envDecodeHookFunc(from reflect.Type, to reflect.Type, data any) (any, error
 		return data, nil
 	}
 
-	return envRegex.ReplaceAllStringFunc(data.(string), func(match string) string {
+	return expandEnvRefs(data.(string)), nil
+}
+
+func expandEnvRefs(value string) string {
+	return envRegex.ReplaceAllStringFunc(value, func(match string) string {
 		return os.Getenv(envRegex.FindStringSubmatch(match)[1])
-	}), nil
+	})
 }

@@ -24,7 +24,7 @@ type unsetEnvRef struct {
 // without regard to case, so field names in the path are spelled as in the
 // koanf tags, whatever case the config file uses. Map keys, such as OAuth2
 // provider names, are matched exactly by the decoder, so they are kept as they
-// are written.
+// are written, after ${{ VAR }} is expanded in them as the decoder does.
 type unsetEnvRefs map[string]unsetEnvRef
 
 var configType = reflect.TypeFor[Config]()
@@ -37,6 +37,17 @@ func findUnsetEnvRefs(raw map[string]any) unsetEnvRefs {
 
 // typ is the type the value is decoded into, or nil when it is not known.
 func collectUnsetEnv(path string, value any, typ reflect.Type, refs unsetEnvRefs) {
+	// The decoder accepts a single mapping or value where a list is expected,
+	// and decodes it as a list of one.
+	if elemType, single := singleValueForList(value, typ); single {
+		collectUnsetEnv(joinConfigPath(path, "0"), value, elemType, refs)
+		return
+	}
+
+	collectUnsetEnvByKind(path, value, typ, refs)
+}
+
+func collectUnsetEnvByKind(path string, value any, typ reflect.Type, refs unsetEnvRefs) {
 	switch v := value.(type) {
 	case map[string]any:
 		collectUnsetEnvFromMap(path, v, typ, refs)
@@ -47,14 +58,43 @@ func collectUnsetEnv(path string, value any, typ reflect.Type, refs unsetEnvRefs
 	}
 }
 
+func singleValueForList(value any, typ reflect.Type) (reflect.Type, bool) {
+	if _, isList := value.([]any); isList || value == nil {
+		return nil, false
+	}
+
+	elemType := sliceElemType(typ)
+	return elemType, elemType != nil
+}
+
 func collectUnsetEnvFromMap(path string, values map[string]any, typ reflect.Type, refs unsetEnvRefs) {
 	for key, value := range values {
 		name, valueType := decodedChild(typ, key)
+		if isMapType(typ) {
+			collectUnsetEnvInMapKey(joinConfigPath(path, name), joinConfigPath(path, key), key, refs)
+		}
 		collectUnsetEnv(joinConfigPath(path, name), value, valueType, refs)
 	}
 }
 
+// A map key that uses an unset variable is recorded at the path of its entry,
+// so that the entry, such as an OAuth2 provider, can be turned off.
+func collectUnsetEnvInMapKey(entryPath string, rawPath string, key string, refs unsetEnvRefs) {
+	if variable := firstUnsetEnvVariable(key); variable != "" {
+		refs[entryPath] = unsetEnvRef{key: rawPath, variable: variable}
+	}
+}
+
+// The decoder also accepts a list of mappings where a mapping is expected, and
+// merges them into one, so each element is walked at the same path.
 func collectUnsetEnvFromSlice(path string, values []any, typ reflect.Type, refs unsetEnvRefs) {
+	if isMapType(typ) {
+		for _, value := range values {
+			collectUnsetEnv(path, value, typ, refs)
+		}
+		return
+	}
+
 	elemType := sliceElemType(typ)
 	for idx, value := range values {
 		collectUnsetEnv(joinConfigPath(path, strconv.Itoa(idx)), value, elemType, refs)
@@ -74,6 +114,11 @@ func derefType(typ reflect.Type) reflect.Type {
 	return typ
 }
 
+func isMapType(typ reflect.Type) bool {
+	typ = derefType(typ)
+	return typ != nil && typ.Kind() == reflect.Map
+}
+
 func sliceElemType(typ reflect.Type) reflect.Type {
 	typ = derefType(typ)
 	if typ == nil || typ.Kind() != reflect.Slice {
@@ -83,7 +128,8 @@ func sliceElemType(typ reflect.Type) reflect.Type {
 }
 
 // decodedChild returns the name of key as the decoder sees it, and the type its
-// value is decoded into. A key that is not a known field keeps its spelling.
+// value is decoded into. A key that is not a known field keeps its spelling. Map
+// keys, such as OAuth2 provider names, are expanded by the decoder like values.
 func decodedChild(typ reflect.Type, key string) (string, reflect.Type) {
 	typ = derefType(typ)
 	if typ == nil {
@@ -94,7 +140,7 @@ func decodedChild(typ reflect.Type, key string) (string, reflect.Type) {
 	case reflect.Struct:
 		return structFieldChild(typ, key)
 	case reflect.Map:
-		return key, typ.Elem()
+		return expandEnvRefs(key), typ.Elem()
 	}
 
 	return key, nil
@@ -253,7 +299,7 @@ func failClosedOAuth2Providers(cfg *Config, refs unsetEnvRefs) {
 func oauth2ProviderIsUnsafe(name string, provider *OAuth2Provider, refs unsetEnvRefs) bool {
 	path := "authOAuth2Providers." + name
 	consequence := fmt.Sprintf("OAuth2 provider %q is turned off", name)
-	unset := refs.takeAny(consequence, path+".clientId", path+".clientSecret")
+	unset := refs.takeAny(consequence, path, path+".clientId", path+".clientSecret")
 
 	if provider != nil && hasTemplateText(provider.ClientSecret) {
 		reportSecretTemplateText(path+".clientSecret", consequence)
