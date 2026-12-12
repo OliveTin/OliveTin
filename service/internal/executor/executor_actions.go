@@ -172,11 +172,11 @@ func generateActionBindingId(action *config.Action, entityPrefix string) string 
 }
 
 // Sanitize gives every action an ID; an action that has not been through it
-// (in tests) is identified by its title, as Sanitize would do.
+// (in tests) is given the ID Sanitize would give it.
 func actionIdentity(action *config.Action) string {
 	if action.ID != "" {
 		return action.ID
 	}
 
-	return config.ActionIDFromTitle(action.Title)
+	return config.GeneratedActionID(action)
 }

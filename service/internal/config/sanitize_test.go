@@ -360,3 +360,47 @@ func TestActionsWithoutIDGetTheSameIDEachLoad(t *testing.T) {
 	assert.NotEqual(t, first[1].ID, second[1].ID, "actions that share a title get no lasting ID")
 	assert.Equal(t, "explicit", first[3].ID)
 }
+
+// The ID of an action without an id changes when what it runs or who may use
+// it changes, so its old logs are not linked to the new definition.
+func TestGeneratedActionIDChangesWithCommandAndAccess(t *testing.T) {
+	sanitizedID := func(action *Action) string {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{action}
+		cfg.Sanitize()
+
+		return cfg.Actions[0].ID
+	}
+
+	base := sanitizedID(&Action{Title: "Secret", Shell: "echo private"})
+	changed := map[string]*Action{
+		"shell":     {Title: "Secret", Shell: "echo public"},
+		"exec":      {Title: "Secret", Exec: []string{"echo", "private"}},
+		"acls":      {Title: "Secret", Shell: "echo private", Acls: []string{"guests"}},
+		"entity":    {Title: "Secret", Shell: "echo private", Entity: "server"},
+		"after":     {Title: "Secret", Shell: "echo private", ShellAfterCompleted: "echo done"},
+		"arguments": {Title: "Secret", Shell: "echo private", Arguments: []ActionArgument{{Name: "a", Type: "int"}}},
+	}
+
+	for name, action := range changed {
+		assert.NotEqual(t, base, sanitizedID(action), name)
+	}
+
+	assert.Equal(t, base, sanitizedID(&Action{Title: "Secret", Shell: "echo private", Icon: "x", Timeout: 9}), "other settings keep the ID")
+}
+
+func TestActionsWithoutIDThatShareATitleButDifferGetLastingIDs(t *testing.T) {
+	load := func() []*Action {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{{Title: "Restart", Shell: "echo a"}, {Title: "Restart", Shell: "echo b"}}
+		cfg.Sanitize()
+
+		return cfg.Actions
+	}
+
+	first, second := load(), load()
+
+	assert.NotEqual(t, first[0].ID, first[1].ID)
+	assert.Equal(t, first[0].ID, second[0].ID)
+	assert.Equal(t, first[1].ID, second[1].ID)
+}

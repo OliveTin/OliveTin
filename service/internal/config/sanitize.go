@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -639,34 +640,67 @@ func (arg *ActionArgument) sanitizeNoType(action *Action) {
 
 // Logs, queued runs and triggers find their action again by its ID after a
 // restart or a config reload, so an action without an id is given one made
-// from its title, which stays the same each time the config is loaded. Actions
-// without an id that share a title cannot be told apart, so they keep the
-// random ID given by getActionID: their logs are not linked to any action after
-// a restart or reload, rather than being linked to the wrong one.
+// from what it runs and who may use it (see GeneratedActionID), which stays the
+// same each time the config is loaded while those stay the same. Actions
+// without an id that would get the same ID cannot be told apart, so they keep
+// the random ID given by getActionID: their logs are not linked to any action
+// after a restart or reload, rather than being linked to the wrong one.
 func (cfg *Config) assignStableActionIDs() {
-	counts := cfg.titleCountsOfActionsWithGeneratedIDs()
-
-	for _, action := range cfg.Actions {
-		if action.idGenerated && counts[action.Title] == 1 {
-			action.ID = ActionIDFromTitle(action.Title)
-		}
-	}
-}
-
-func (cfg *Config) titleCountsOfActionsWithGeneratedIDs() map[string]int {
+	ids := make(map[*Action]string)
 	counts := make(map[string]int)
 
 	for _, action := range cfg.Actions {
 		if action.idGenerated {
-			counts[action.Title]++
+			ids[action] = GeneratedActionID(action)
+			counts[ids[action]]++
 		}
 	}
 
-	return counts
+	for action, id := range ids {
+		if counts[id] == 1 {
+			action.ID = id
+		}
+	}
 }
 
-// ActionIDFromTitle returns the ID given to an action that has no id in the
+// actionIdentity holds what an action runs and who may use it. Logs of an
+// action without an id are only linked to an action with the same identity,
+// so changing any of these after a restart or reload hides its old logs
+// instead of letting the new definition's ACLs decide who sees them.
+type actionIdentity struct {
+	Title               string
+	Shell               string
+	ShellAfterCompleted string
+	Entity              string
+	Exec                []string
+	Acls                []string
+	Arguments           [][2]string
+}
+
+// GeneratedActionID returns the ID given to an action that has no id in the
 // config.
-func ActionIDFromTitle(title string) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(title)))
+func GeneratedActionID(action *Action) string {
+	data, err := json.Marshal(identityOfAction(action))
+	if err != nil {
+		return uuid.NewString()
+	}
+
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func identityOfAction(action *Action) actionIdentity {
+	identity := actionIdentity{
+		Title:               action.Title,
+		Shell:               action.Shell,
+		ShellAfterCompleted: action.ShellAfterCompleted,
+		Entity:              action.Entity,
+		Exec:                action.Exec,
+		Acls:                action.Acls,
+	}
+
+	for _, arg := range action.Arguments {
+		identity.Arguments = append(identity.Arguments, [2]string{arg.Name, arg.Type})
+	}
+
+	return identity
 }

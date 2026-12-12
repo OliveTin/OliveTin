@@ -149,12 +149,82 @@ func TestLogOfActionWithoutIDStaysLinkedAfterReload(t *testing.T) {
 	entry := &InternalLogEntry{Binding: ex.FindBindingWithNoEntity(cfg.Actions[0])}
 
 	fresh := config.DefaultConfig()
-	fresh.Actions = []*config.Action{{Title: "Backup", Shell: "echo changed"}}
+	fresh.Actions = []*config.Action{{Title: "Backup", Shell: "echo backup", Timeout: 7}}
 	fresh.Sanitize()
 	cfg.Actions = fresh.Actions
 	ex.RebuildActionMap()
 
 	binding := ex.CurrentBindingForLogEntry(entry)
 	require.NotNil(t, binding)
-	assert.Equal(t, "echo changed", binding.Action.Shell)
+	assert.Equal(t, 7, binding.Action.Timeout)
+}
+
+// reloadActions replaces the executor's actions as a config reload does.
+func reloadActions(ex *Executor, cfg *config.Config, actions []*config.Action) {
+	fresh := config.DefaultConfig()
+	fresh.Actions = actions
+	fresh.Sanitize()
+	cfg.Actions = fresh.Actions
+	ex.RebuildActionMap()
+}
+
+// Replacements of a private action without an id by a public one with the
+// same title: only the command, only the ACLs, or both differ.
+func replacementsOfPrivateActionWithoutID() map[string]*config.Action {
+	return map[string]*config.Action{
+		"command": {Title: "Secret", Shell: "echo public"},
+		"acls":    {Title: "Secret", Shell: "echo private", Acls: []string{"guest-logs"}},
+		"both":    {Title: "Secret", Shell: "echo public", Acls: []string{"guest-logs"}},
+	}
+}
+
+func TestReplacedActionWithoutIDDoesNotTakeOverLogsAfterReload(t *testing.T) {
+	for name, replacement := range replacementsOfPrivateActionWithoutID() {
+		t.Run(name, func(t *testing.T) {
+			ex, cfg := loadedLogsExecutor(t)
+			reloadActions(ex, cfg, []*config.Action{{Title: "Secret", Shell: "echo private"}})
+			entry := &InternalLogEntry{Binding: ex.FindBindingWithNoEntity(cfg.Actions[0])}
+
+			reloadActions(ex, cfg, []*config.Action{replacement})
+
+			assert.Nil(t, ex.CurrentBindingForLogEntry(entry), "the old log must not be linked to the replacement")
+			assert.False(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
+		})
+	}
+}
+
+func TestReplacedActionWithoutIDDoesNotTakeOverSavedLogs(t *testing.T) {
+	for name, replacement := range replacementsOfPrivateActionWithoutID() {
+		t.Run(name, func(t *testing.T) {
+			ex, cfg := loadedLogsExecutor(t)
+			reloadActions(ex, cfg, []*config.Action{{Title: "Secret", Shell: "echo private"}})
+			writeSavedLog(t, cfg.SaveLogs.ResultsDirectory, "saved-private", cfg.Actions[0])
+
+			reloadActions(ex, cfg, []*config.Action{replacement})
+			ex.LoadLogsFromDisk()
+
+			entry, ok := ex.GetLog("saved-private")
+			require.True(t, ok)
+			assert.Nil(t, entry.Binding, "the saved log must not be linked to the replacement")
+
+			logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+			require.NoError(t, err)
+			assert.Empty(t, logs)
+		})
+	}
+}
+
+func TestSavedLogOfUnchangedActionWithoutIDStaysLinked(t *testing.T) {
+	ex, cfg := loadedLogsExecutor(t)
+	reloadActions(ex, cfg, []*config.Action{{Title: "Backup", Shell: "echo backup", Acls: []string{"guest-logs"}}})
+	writeSavedLog(t, cfg.SaveLogs.ResultsDirectory, "saved-backup", cfg.Actions[0])
+
+	reloadActions(ex, cfg, []*config.Action{{Title: "Backup", Shell: "echo backup", Acls: []string{"guest-logs"}, Timeout: 7}})
+	ex.LoadLogsFromDisk()
+
+	entry, ok := ex.GetLog("saved-backup")
+	require.True(t, ok)
+	require.NotNil(t, entry.Binding)
+	assert.Equal(t, 7, entry.Binding.Action.Timeout, "linked to the reloaded action")
+	assert.True(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
 }
