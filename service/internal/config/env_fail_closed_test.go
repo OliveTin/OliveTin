@@ -211,3 +211,56 @@ authOAuth2Providers:
 	assert.NotContains(t, cfg.AuthOAuth2Providers, "github")
 	assertOneErrorIssue(t, configissues.CodeSecretTemplateText)
 }
+
+// loadConfigThatFailsToDecode loads a config that cannot be decoded. At startup
+// the partly decoded config is still used, so its security settings must fail
+// closed as well.
+func loadConfigThatFailsToDecode(t *testing.T, body string) *Config {
+	t.Helper()
+
+	require.NoError(t, os.Unsetenv(unsetEnvVar))
+	t.Cleanup(configissues.BeginConfigLoad)
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(body+"\nlogHistoryLimit: invalid\n"), 0o600))
+
+	k := koanf.New(".")
+	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
+
+	cfg := DefaultConfig()
+	require.False(t, loadSource(cfg, k, path))
+
+	return cfg
+}
+
+func TestUnsetEnvInFrontendListenAddressRefusesListenerWhenDecodeFails(t *testing.T) {
+	cfg := loadConfigThatFailsToDecode(t, `listenAddressSingleHTTPFrontend: "${{ `+unsetEnvVar+` }}:1337"`)
+
+	assert.True(t, cfg.FrontendListenerRefused())
+}
+
+func TestUnsetEnvInSecuritySettingsFailsClosedWhenDecodeFails(t *testing.T) {
+	cfg := loadConfigThatFailsToDecode(t, `
+authRequireGuestsToLogin: ${{ `+unsetEnvVar+` }}
+authJwtHmacSecret: "${{ `+unsetEnvVar+` }}-weak"
+prometheus:
+  enabled: true
+listenAddressPrometheus: "${{ `+unsetEnvVar+` }}:1341"
+authOAuth2Providers:
+  broken:
+    clientId: id
+    clientSecret: "${{ `+unsetEnvVar+` }}"
+actions:
+  - title: hooked
+    shell: echo
+    execOnWebhook:
+      - authType: bearer
+        secret: "${{ `+unsetEnvVar+` }}-weak"
+`)
+
+	assert.True(t, cfg.AuthRequireGuestsToLogin)
+	assertJwtAuthOff(t, cfg)
+	assert.False(t, cfg.Prometheus.Enabled)
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "broken")
+	assert.Empty(t, cfg.Actions[0].ExecOnWebhook[0].Secret)
+}

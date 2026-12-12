@@ -133,13 +133,18 @@ func loadSource(cfg *Config, k *koanf.Koanf, configPath string) bool {
 	loadIncludedConfigsFromDir(k, configPath)
 
 	unsetEnv := findUnsetEnvRefs(k.Raw())
+	decoded := unmarshalRoot(k, cfg)
 
-	if !unmarshalRoot(k, cfg) {
+	// The decoder keeps the settings it could decode when another setting
+	// fails, and at startup that partly decoded config is still used, so its
+	// security settings fail closed whether or not decoding succeeded.
+	failClosedOnUnsafeSettings(cfg, unsetEnv)
+	reportUnsetEnvWarnings(unsetEnv)
+
+	if !decoded {
 		return false
 	}
 
-	failClosedOnUnsafeSettings(cfg, unsetEnv)
-	reportUnsetEnvWarnings(unsetEnv)
 	applyStampedSourceFiles(k, cfg)
 	afterLoadFinalize(cfg, configPath)
 
