@@ -518,3 +518,65 @@ authOAuth2Providers:
 		})
 	}
 }
+
+// A provider name can contain dots, so a provider named prod.clientSecret must
+// not be mistaken for the clientSecret setting of a provider named prod.
+func TestUnsetEnvInOAuth2ProviderIsNotTakenByProviderWithDottedName(t *testing.T) {
+	// Map iteration order is random, so load several times.
+	for range 30 {
+		cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  prod:
+    clientId: id
+    clientSecret: "${{ `+unsetEnvVar+` }}-weak"
+  prod.clientSecret:
+    clientId: id
+    clientSecret: secret
+`)
+
+		require.NotContains(t, cfg.AuthOAuth2Providers, "prod")
+		require.Contains(t, cfg.AuthOAuth2Providers, "prod.clientSecret")
+	}
+}
+
+const secondUnsetEnvVar = "OLIVETIN_TEST_DEFINITELY_UNSET_TOO"
+
+// Two provider names that expand to the same name decode to one provider, so
+// the unset variables in both are reported, not just one of them.
+func TestUnsetEnvInOAuth2ProvidersExpandingToSameNameReportsEach(t *testing.T) {
+	t.Setenv(providerNameEnvVar, "prod")
+	require.NoError(t, os.Unsetenv(secondUnsetEnvVar))
+
+	cfg := loadFailClosedConfig(t, `
+authOAuth2Providers:
+  prod:
+    clientId: id
+    clientSecret: "${{ `+unsetEnvVar+` }}"
+  "${{ `+providerNameEnvVar+` }}":
+    clientId: id
+    clientSecret: "${{ `+secondUnsetEnvVar+` }}"
+`)
+
+	assert.NotContains(t, cfg.AuthOAuth2Providers, "prod")
+	issues := stickyIssuesWithCode(configissues.CodeEnvUnset)
+	require.Len(t, issues, 2)
+	assert.ElementsMatch(t, []string{unsetEnvVar, secondUnsetEnvVar}, []string{issues[0].Source, issues[1].Source})
+}
+
+// A top-level key written with dots is not a setting the decoder knows, so it
+// is not mistaken for the setting of the provider its dots spell out.
+func TestUnsetEnvInDottedTopLevelKeyDoesNotRemoveProvider(t *testing.T) {
+	cfg := loadFailClosedConfig(t, `
+authOAuth2Providers.prod.clientSecret: "${{ `+unsetEnvVar+` }}"
+authOAuth2Providers:
+  prod:
+    clientId: id
+    clientSecret: secret
+`)
+
+	require.Contains(t, cfg.AuthOAuth2Providers, "prod")
+	assert.Equal(t, "secret", cfg.AuthOAuth2Providers["prod"].ClientSecret)
+	issues := stickyIssuesWithCode(configissues.CodeEnvUnset)
+	require.Len(t, issues, 1)
+	assert.Equal(t, configissues.SeverityWarning, issues[0].Severity)
+}

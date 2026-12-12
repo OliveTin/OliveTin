@@ -25,7 +25,15 @@ type unsetEnvRef struct {
 // koanf tags, whatever case the config file uses. Map keys, such as OAuth2
 // provider names, are matched exactly by the decoder, so they are kept as they
 // are written, after ${{ VAR }} is expanded in them as the decoder does.
-type unsetEnvRefs map[string]unsetEnvRef
+//
+// Map keys are chosen by the user and can contain dots, so every path is built
+// with joinConfigPath, which escapes each part. A provider named
+// prod.clientSecret then has a different path from the clientSecret setting of
+// a provider named prod.
+//
+// Two raw map keys can expand to the same name, so a path can hold more than
+// one reference, and each one is reported.
+type unsetEnvRefs map[string][]unsetEnvRef
 
 var configType = reflect.TypeFor[Config]()
 
@@ -81,7 +89,7 @@ func collectUnsetEnvFromMap(path string, values map[string]any, typ reflect.Type
 // so that the entry, such as an OAuth2 provider, can be turned off.
 func collectUnsetEnvInMapKey(entryPath string, rawPath string, key string, refs unsetEnvRefs) {
 	if variable := firstUnsetEnvVariable(key); variable != "" {
-		refs[entryPath] = unsetEnvRef{key: rawPath, variable: variable}
+		refs.add(entryPath, unsetEnvRef{key: rawPath, variable: variable})
 	}
 }
 
@@ -103,8 +111,12 @@ func collectUnsetEnvFromSlice(path string, values []any, typ reflect.Type, refs 
 
 func collectUnsetEnvFromString(path string, value string, refs unsetEnvRefs) {
 	if variable := firstUnsetEnvVariable(value); variable != "" {
-		refs[path] = unsetEnvRef{key: path, variable: variable}
+		refs.add(path, unsetEnvRef{key: path, variable: variable})
 	}
+}
+
+func (refs unsetEnvRefs) add(path string, ref unsetEnvRef) {
+	refs[path] = append(refs[path], ref)
 }
 
 func derefType(typ reflect.Type) reflect.Type {
@@ -163,12 +175,17 @@ func decodedFieldName(field reflect.StructField) string {
 	return name
 }
 
+// joinConfigPath adds key to path as one part, escaping any dot or backslash
+// in key, so that different settings never share a path.
 func joinConfigPath(path string, key string) string {
+	key = configPathEscaper.Replace(key)
 	if path == "" {
 		return key
 	}
 	return path + "." + key
 }
+
+var configPathEscaper = strings.NewReplacer(`\`, `\\`, ".", `\.`)
 
 func firstUnsetEnvVariable(value string) string {
 	for _, match := range envRegex.FindAllStringSubmatch(value, -1) {
@@ -179,12 +196,12 @@ func firstUnsetEnvVariable(value string) string {
 	return ""
 }
 
-// take removes and returns the reference for a config path, so that the
+// take removes and returns the references for a config path, so that the
 // settings that are handled here are not reported a second time as warnings.
-func (refs unsetEnvRefs) take(path string) (unsetEnvRef, bool) {
-	ref, found := refs[path]
+func (refs unsetEnvRefs) take(path string) []unsetEnvRef {
+	found := refs[path]
 	delete(refs, path)
-	return ref, found
+	return found
 }
 
 // takeAny is take for several settings that turn off the same feature. Every
@@ -192,7 +209,7 @@ func (refs unsetEnvRefs) take(path string) (unsetEnvRef, bool) {
 func (refs unsetEnvRefs) takeAny(consequence string, paths ...string) bool {
 	found := false
 	for _, path := range paths {
-		if ref, ok := refs.take(path); ok {
+		for _, ref := range refs.take(path) {
 			reportUnsetSecuritySetting(ref, consequence)
 			found = true
 		}
@@ -201,6 +218,12 @@ func (refs unsetEnvRefs) takeAny(consequence string, paths ...string) bool {
 }
 
 func reportUnsetEnvWarnings(refs unsetEnvRefs) {
+	for _, pathRefs := range refs {
+		reportUnsetEnvWarningsAt(pathRefs)
+	}
+}
+
+func reportUnsetEnvWarningsAt(refs []unsetEnvRef) {
 	for _, ref := range refs {
 		configissues.ReportSticky(configissues.Issue{
 			Severity: configissues.SeverityWarning,
@@ -297,12 +320,13 @@ func failClosedOAuth2Providers(cfg *Config, refs unsetEnvRefs) {
 }
 
 func oauth2ProviderIsUnsafe(name string, provider *OAuth2Provider, refs unsetEnvRefs) bool {
-	path := "authOAuth2Providers." + name
+	path := joinConfigPath("authOAuth2Providers", name)
+	secretPath := joinConfigPath(path, "clientSecret")
 	consequence := fmt.Sprintf("OAuth2 provider %q is turned off", name)
-	unset := refs.takeAny(consequence, path, path+".clientId", path+".clientSecret")
+	unset := refs.takeAny(consequence, path, joinConfigPath(path, "clientId"), secretPath)
 
 	if provider != nil && hasTemplateText(provider.ClientSecret) {
-		reportSecretTemplateText(path+".clientSecret", consequence)
+		reportSecretTemplateText(secretPath, consequence)
 		return true
 	}
 
