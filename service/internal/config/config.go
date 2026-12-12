@@ -256,6 +256,7 @@ type Config struct {
 	InsecureAllowDumpActionMap         bool                 `koanf:"insecureAllowDumpActionMap"`
 	InsecureAllowDumpServerDiagnostics bool                 `koanf:"insecureAllowDumpServerDiagnostics"`
 	InsecureAllowDumpVars              bool                 `koanf:"insecureAllowDumpVars"`
+	InsecureAllowHtml                  bool                 `koanf:"insecureAllowHtml"`
 	InsecureAllowDumpOAuth2UserData    bool                 `koanf:"insecureAllowDumpOAuth2UserData"`
 	CronSupportForSeconds              bool                 `koanf:"cronSupportForSeconds"`
 	AuthRequireGuestsToLogin           bool                 `koanf:"authRequireGuestsToLogin"`
@@ -378,6 +379,7 @@ func DefaultConfigWithBasePort(basePort int) *Config {
 	config.DefaultOnClick = "nothing"
 	config.DefaultPopupOnStart = "nothing"
 	config.InsecureAllowDumpVars = false
+	config.InsecureAllowHtml = false
 	config.InsecureAllowDumpServerDiagnostics = false
 	config.InsecureAllowDumpActionMap = false
 	config.InsecureAllowDumpJwtClaims = false

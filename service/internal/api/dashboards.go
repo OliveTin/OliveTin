@@ -9,7 +9,6 @@ import (
 	config "github.com/OliveTin/OliveTin/internal/config"
 	entities "github.com/OliveTin/OliveTin/internal/entities"
 	"github.com/OliveTin/OliveTin/internal/executor"
-	"github.com/OliveTin/OliveTin/internal/tpl"
 	log "github.com/sirupsen/logrus"
 	"slices"
 )
@@ -382,7 +381,7 @@ func buildDashboardComponentSimpleWithEntity(subitem *config.DashboardComponent,
 
 	title := subitem.Title
 	if entity != nil {
-		title = tpl.ParseTemplateOfActionBeforeExec(subitem.Title, entity)
+		title = parseComponentTitle(componentType, subitem.Title, entity, rr.cfg)
 	}
 
 	newitem := &apiv1.DashboardComponent{

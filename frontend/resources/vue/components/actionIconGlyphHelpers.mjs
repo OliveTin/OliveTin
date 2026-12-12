@@ -5,6 +5,7 @@ const fallbackNamedHtmlEntities = {
   gt: '>',
   laquo: '\u00ab',
   larr: '\u2190',
+  lt: '<',
   nbsp: '\u00a0',
   quot: '"',
   raquo: '\u00bb',
@@ -35,4 +36,17 @@ export function glyphLooksLikeHtml (text) {
   const trimmedText = text.trim()
 
   return trimmedText.startsWith('<') || /<img\b/i.test(text) || /\/custom-webui\//i.test(text)
+}
+
+/**
+ * Decides how to show a text (non-Hugeicons) icon. Whether it is HTML is
+ * decided on the icon as received, before decoding entities, so that markup
+ * the server escaped (such as entity values) is never turned back into HTML.
+ */
+export function resolveTextGlyph (glyph) {
+  if (glyphLooksLikeHtml(glyph)) {
+    return { isHtml: true, content: glyph }
+  }
+
+  return { isHtml: false, content: decodeHtmlEntities(glyph) }
 }

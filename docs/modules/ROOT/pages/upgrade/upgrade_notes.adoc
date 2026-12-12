@@ -6,6 +6,31 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#next-release]
 == Next release (unreleased)
 
+[#api-request-size-limit]
+=== API requests larger than 4 MiB are now refused
+
+OliveTin now refuses an API request whose body is larger than 4 MiB, measured both as sent and after decompression (for example `Content-Encoding: gzip`). The client gets the Connect error code `resource_exhausted`. Before, the API read and decompressed request bodies of any size.
+
+Local user logins with a `username` longer than 256 bytes are also refused, with `invalid_argument`, before the password is checked. This means a local user whose `username` in `authLocalUsers` is longer than 256 bytes can no longer log in. If you have one, shorten the `username` in `config.yaml`, and update any clients or scripts that log in with it. When a login fails, at most the first 64 characters of the username are written to the log, with control characters such as new lines escaped.
+
+The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
+
+[#oauth2-sessions-per-user]
+=== OAuth2 sessions are limited per user, and end when their provider is removed
+
+Each user can now have up to 10 OAuth2 sessions per provider at once. Logging in again after that ends the user's oldest session, instead of OliveTin refusing new logins once it held 10,000 sessions in total. Sessions from a provider that has been removed from `authOAuth2Providers` now stop working when the config reloads, and so do logins started through it.
+
+The `olivetin-oauth-state` cookie set when a login starts now holds a signed value instead of a plain random string. OliveTin no longer keeps logins that are in progress in memory, so starting a login can no longer be refused because too many were in progress.
+
+This affects you if you use OAuth2 and someone logs in from more than 10 browsers at once, or if you remove a provider while users are logged in through it. Those users are logged out and need to log in again. A login started before you upgrade has to be started again. See xref:security/oauth2.adoc#logins-and-sessions[OAuth2 logins and sessions].
+
+[#entity-values-escaped-in-html]
+=== Entity values are HTML-escaped in display titles and action icons
+
+Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Values are escaped for where they appear, so a value in a `src` or `href` attribute is percent-encoded, and a `javascript:` URL is replaced with `#ZgotmplZ`. A display title or icon that uses entity values and is not well-formed HTML, for example one that ends inside an unclosed tag, is now shown as empty, with an error in the log. Action titles, commands and other plain-text uses are unchanged.
+
+This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
+
 [#log-output-truncated]
 === Action output is now limited to the last 1 MiB for each execution
 
