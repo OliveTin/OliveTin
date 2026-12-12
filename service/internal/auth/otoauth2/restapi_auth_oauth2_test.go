@@ -571,3 +571,21 @@ func TestHandleOAuthCallbackKeepsBuiltInDefaultsAfterReload(t *testing.T) {
 		assert.Equal(t, "alice", session.Username)
 	}
 }
+
+// Sessions of a provider that a reload removes must end at the reload, so
+// that adding the provider back later does not bring them back.
+func TestOAuth2SessionsEndWhenReloadRemovesProvider(t *testing.T) {
+	h := newTestOAuth2Handler()
+	providers := h.cfg.AuthOAuth2Providers
+	h.sessions["sid1"] = &oauth2Session{Username: "eve", providerName: "test", createdAt: time.Now()}
+	h.sessions["other"] = &oauth2Session{Username: "bob", providerName: "kept", createdAt: time.Now()}
+
+	h.cfg.AuthOAuth2Providers = map[string]*config.OAuth2Provider{"kept": {}}
+	h.OnConfigReloaded()
+	h.cfg.AuthOAuth2Providers = providers
+
+	_, found := h.lookupOAuth2UserBySession("sid1")
+	assert.False(t, found)
+	assert.NotContains(t, h.sessions, "sid1")
+	assert.Contains(t, h.sessions, "other", "sessions of providers that are still configured are kept")
+}

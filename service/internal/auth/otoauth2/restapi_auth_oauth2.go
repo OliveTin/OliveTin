@@ -766,6 +766,20 @@ func (h *OAuth2Handler) deleteSessionIfUnusable(sessionID string) {
 	}
 }
 
+// OnConfigReloaded ends the sessions of providers that the reloaded config no
+// longer has. Doing it at the reload, rather than when a session is next used,
+// means that adding a provider back does not bring its old sessions back.
+func (h *OAuth2Handler) OnConfigReloaded() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	for sid, session := range h.sessions {
+		if !h.providerConfigured(session.providerName) {
+			delete(h.sessions, sid)
+		}
+	}
+}
+
 func (h *OAuth2Handler) RevokeSession(sid string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
