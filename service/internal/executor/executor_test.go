@@ -1411,10 +1411,12 @@ func TestExecRefusesArgumentNameThatOverridesEnvironment(t *testing.T) {
 
 func TestBuildEnvDoesNotOverrideReservedEnvironmentVariables(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin:/bin")
+	t.Setenv("LD_PRELOAD", "/inherited.so")
 
 	env := buildEnv(map[string]string{"path": "nonexistent-dir", "ld_preload": "/tmp/x.so", "name": "alice"})
 
 	assert.False(t, containsEnvPrefix(env, "PATH=nonexistent-dir"))
-	assert.False(t, containsEnvPrefix(env, "LD_PRELOAD="))
+	assert.Contains(t, env, "LD_PRELOAD=/inherited.so", "inherited environment is kept")
+	assert.NotContains(t, env, "LD_PRELOAD=/tmp/x.so", "an argument may not set LD_PRELOAD")
 	assert.True(t, containsEnvPrefix(env, "NAME=alice"))
 }
