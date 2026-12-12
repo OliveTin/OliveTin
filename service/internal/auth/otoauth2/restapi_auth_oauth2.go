@@ -42,25 +42,34 @@ func NewOAuth2Handler(cfg *config.Config) *OAuth2Handler {
 	h.registeredProviders = make(map[string]*oauth2.Config)
 
 	for providerName, providerConfig := range cfg.AuthOAuth2Providers {
-		completeProviderConfig(providerName, providerConfig)
-
-		newConfig := &oauth2.Config{
-			ClientID:     providerConfig.ClientID,
-			ClientSecret: providerConfig.ClientSecret,
-			Scopes:       providerConfig.Scopes,
-			Endpoint: oauth2.Endpoint{
-				AuthURL:  providerConfig.AuthUrl,
-				TokenURL: providerConfig.TokenUrl,
-			},
-			RedirectURL: cfg.AuthOAuth2RedirectURL,
-		}
-
-		h.registeredProviders[providerName] = newConfig
-
-		log.Debugf("Dumping newly registered provider: %v = %+v", providerName, providerConfig)
+		h.registerProvider(providerName, providerConfig)
 	}
 
 	return h
+}
+
+func (h *OAuth2Handler) registerProvider(providerName string, providerConfig *config.OAuth2Provider) {
+	if providerConfig == nil {
+		log.Warnf("OAuth2 provider has no settings, ignoring it: %v", providerName)
+		return
+	}
+
+	warnIfNotBuiltIn(providerName)
+
+	completed := CompletedProvider(providerName, providerConfig)
+
+	h.registeredProviders[providerName] = &oauth2.Config{
+		ClientID:     completed.ClientID,
+		ClientSecret: completed.ClientSecret,
+		Scopes:       completed.Scopes,
+		Endpoint: oauth2.Endpoint{
+			AuthURL:  completed.AuthUrl,
+			TokenURL: completed.TokenUrl,
+		},
+		RedirectURL: h.cfg.AuthOAuth2RedirectURL,
+	}
+
+	log.Debugf("Dumping newly registered provider: %v = %+v", providerName, completed)
 }
 
 // newStateKey returns the key that signs login state cookies. It is random
@@ -105,22 +114,36 @@ func assignIfEmpty(target *string, value string) {
 	}
 }
 
-func completeProviderConfig(providerName string, providerConfig *config.OAuth2Provider) {
-	dbConfig, ok := oauth2ProviderDatabase[providerName]
+func applyProviderDefaults(providerConfig *config.OAuth2Provider, dbConfig *config.OAuth2Provider) {
+	assignIfEmpty(&providerConfig.Name, dbConfig.Name)
+	assignIfEmpty(&providerConfig.Title, dbConfig.Title)
+	assignIfEmpty(&providerConfig.WhoamiUrl, dbConfig.WhoamiUrl)
+	assignIfEmpty(&providerConfig.TokenUrl, dbConfig.TokenUrl)
+	assignIfEmpty(&providerConfig.AuthUrl, dbConfig.AuthUrl)
+	assignIfEmpty(&providerConfig.Icon, dbConfig.Icon)
+	assignIfEmpty(&providerConfig.UsernameField, dbConfig.UsernameField)
 
-	if ok {
-		assignIfEmpty(&providerConfig.Name, dbConfig.Name)
-		assignIfEmpty(&providerConfig.Title, dbConfig.Title)
-		assignIfEmpty(&providerConfig.WhoamiUrl, dbConfig.WhoamiUrl)
-		assignIfEmpty(&providerConfig.TokenUrl, dbConfig.TokenUrl)
-		assignIfEmpty(&providerConfig.AuthUrl, dbConfig.AuthUrl)
-		assignIfEmpty(&providerConfig.Icon, dbConfig.Icon)
-		assignIfEmpty(&providerConfig.UsernameField, dbConfig.UsernameField)
+	if providerConfig.Scopes == nil {
+		providerConfig.Scopes = dbConfig.Scopes
+	}
+}
 
-		if providerConfig.Scopes == nil {
-			providerConfig.Scopes = dbConfig.Scopes
-		}
-	} else {
+// CompletedProvider returns a copy of providerConfig with the defaults of the
+// built-in provider of the same name filled in. The config is never changed:
+// a reload replaces its entries with ones that only hold what the user wrote,
+// so the defaults are applied each time a provider is used.
+func CompletedProvider(providerName string, providerConfig *config.OAuth2Provider) *config.OAuth2Provider {
+	completed := *providerConfig
+
+	if dbConfig, ok := oauth2ProviderDatabase[providerName]; ok {
+		applyProviderDefaults(&completed, &dbConfig)
+	}
+
+	return &completed
+}
+
+func warnIfNotBuiltIn(providerName string) {
+	if _, ok := oauth2ProviderDatabase[providerName]; !ok {
 		log.Warnf("Provider not found in database: %v", providerName)
 	}
 }
@@ -142,9 +165,11 @@ func (h *OAuth2Handler) consumePendingOAuthCallback(w http.ResponseWriter, r *ht
 // A login can be started before a config reload removes its provider. The
 // callback is then refused, so that removing a provider stops it being used.
 func (h *OAuth2Handler) pendingProviderStillConfigured(w http.ResponseWriter, providerName string) (*oauth2.Config, *config.OAuth2Provider, bool) {
-	oauthConfig, err := h.getOAuth2Config(providerName)
-	if err == nil {
-		return oauthConfig, h.cfg.AuthOAuth2Providers[providerName], true
+	oauthConfig, registered := h.registeredProviders[providerName]
+	providerConfig, configured := h.liveProvider(providerName)
+
+	if registered && configured {
+		return oauthConfig, providerConfig, true
 	}
 
 	log.WithFields(log.Fields{
@@ -159,6 +184,22 @@ func (h *OAuth2Handler) pendingProviderStillConfigured(w http.ResponseWriter, pr
 // provider after the handler was built.
 func (h *OAuth2Handler) providerConfigured(providerName string) bool {
 	return h.cfg != nil && h.cfg.AuthOAuth2Providers[providerName] != nil
+}
+
+// liveProvider reads the provider from the live config once, and returns a
+// completed copy of it. Callers use that copy throughout a request, because a
+// reload can replace or remove the live entry at any time.
+func (h *OAuth2Handler) liveProvider(providerName string) (*config.OAuth2Provider, bool) {
+	if h.cfg == nil {
+		return nil, false
+	}
+
+	providerConfig := h.cfg.AuthOAuth2Providers[providerName]
+	if providerConfig == nil {
+		return nil, false
+	}
+
+	return CompletedProvider(providerName, providerConfig), true
 }
 
 func (h *OAuth2Handler) getOAuth2Config(providerName string) (*oauth2.Config, error) {

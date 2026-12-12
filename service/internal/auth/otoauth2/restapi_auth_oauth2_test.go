@@ -495,3 +495,79 @@ func TestIssueOAuthSessionEvictsOldestWhenFull(t *testing.T) {
 	assert.Len(t, h.sessions, oauthSessionMaxEntries)
 	assert.NotContains(t, h.sessions, "0", "the oldest session makes room")
 }
+
+// newFakeBuiltInProvider adds a built-in provider whose token and userinfo
+// endpoints are served by a local test server.
+func newFakeBuiltInProvider(t *testing.T) string {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Path == "/token" {
+			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer"}`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"login":"alice"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	const name = "fakebuiltin"
+	oauth2ProviderDatabase[name] = config.OAuth2Provider{
+		Title:         "Fake",
+		AuthUrl:       srv.URL + "/auth",
+		TokenUrl:      srv.URL + "/token",
+		WhoamiUrl:     srv.URL + "/user",
+		UsernameField: "login",
+	}
+	t.Cleanup(func() { delete(oauth2ProviderDatabase, name) })
+
+	return name
+}
+
+func freshBuiltInProviders(name string) map[string]*config.OAuth2Provider {
+	return map[string]*config.OAuth2Provider{
+		name: {ClientID: "id", ClientSecret: "secret"},
+	}
+}
+
+func startLoginFor(t *testing.T, h *OAuth2Handler, provider string) (string, *http.Cookie) {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/oauth/login?provider="+provider, nil)
+	rec := httptest.NewRecorder()
+	h.HandleOAuthLogin(rec, req)
+	require.Equal(t, http.StatusFound, rec.Code)
+
+	location, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+
+	cookie := findCookie(rec, oauthStateCookieName)
+	require.NotNil(t, cookie)
+
+	return location.Query().Get("state"), cookie
+}
+
+// A config reload replaces provider entries with ones read from the file,
+// which only hold what the user wrote. The built-in defaults must still be
+// used, or logins through a built-in provider fail until a restart.
+func TestHandleOAuthCallbackKeepsBuiltInDefaultsAfterReload(t *testing.T) {
+	name := newFakeBuiltInProvider(t)
+
+	cfg := config.DefaultConfig()
+	cfg.AuthOAuth2Providers = freshBuiltInProviders(name)
+	h := NewOAuth2Handler(cfg)
+
+	cfg.AuthOAuth2Providers = freshBuiltInProviders(name)
+
+	state, cookie := startLoginFor(t, h, name)
+	rec := httptest.NewRecorder()
+	h.HandleOAuthCallback(rec, callbackRequest(t, state, cookie))
+
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	require.Len(t, h.sessions, 1)
+	for _, session := range h.sessions {
+		assert.Equal(t, "alice", session.Username)
+	}
+}
