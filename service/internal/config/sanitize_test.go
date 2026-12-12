@@ -428,3 +428,15 @@ func TestIssuesOfActionWithoutIDNameItsFinalID(t *testing.T) {
 	}
 }
 
+// An action without an id whose generated ID would equal another action's
+// configured id keeps a random ID, so the two never share an ID.
+func TestGeneratedActionIDDoesNotTakeAConfiguredID(t *testing.T) {
+	taken := GeneratedActionID(&Action{Title: "Backup", Shell: "echo backup"})
+
+	c := DefaultConfig()
+	c.Actions = []*Action{{Title: "Backup", Shell: "echo backup"}, {ID: taken, Title: "Other", Shell: "echo other"}}
+	c.Sanitize()
+
+	assert.Equal(t, taken, c.Actions[1].ID, "a configured id is kept")
+	assert.NotEqual(t, c.Actions[0].ID, c.Actions[1].ID)
+}

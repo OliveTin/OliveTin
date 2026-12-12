@@ -662,26 +662,34 @@ func (arg *ActionArgument) sanitizeNoType(cfg *Config, action *Action) {
 // Logs, queued runs and triggers find their action again by its ID after a
 // restart or a config reload, so an action without an id is given one made
 // from what it runs and who may use it (see GeneratedActionID), which stays the
-// same each time the config is loaded while those stay the same. Actions
-// without an id that would get the same ID cannot be told apart, so they keep
-// the random ID given by getActionID: their logs are not linked to any action
-// after a restart or reload, rather than being linked to the wrong one.
+// same each time the config is loaded while those stay the same. An action
+// without an id whose ID would be the same as another action's, generated or
+// configured, keeps the random ID given by getActionID: its logs are not
+// linked to any action after a restart or reload, rather than being linked to
+// the wrong one, and the actions do not share a binding.
 func (cfg *Config) assignStableActionIDs() {
 	ids := make(map[*Action]string)
 	counts := make(map[string]int)
 
 	for _, action := range cfg.Actions {
-		if action.idGenerated {
-			ids[action] = GeneratedActionID(action)
-			counts[ids[action]]++
-		}
+		id := stableActionID(action)
+		ids[action] = id
+		counts[id]++
 	}
 
 	for action, id := range ids {
-		if counts[id] == 1 {
+		if action.idGenerated && counts[id] == 1 {
 			action.ID = id
 		}
 	}
+}
+
+func stableActionID(action *Action) string {
+	if action.idGenerated {
+		return GeneratedActionID(action)
+	}
+
+	return action.ID
 }
 
 // actionIdentity holds what an action runs and who may use it. Logs of an
