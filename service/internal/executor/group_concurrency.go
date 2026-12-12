@@ -19,6 +19,11 @@ type groupLimit struct {
 type queuedExecution struct {
 	req *ExecutionRequest
 	wg  *sync.WaitGroup
+
+	// removed is set when the action was removed from the config while the
+	// request was queued. Only read or written under groupQueueMu, or by
+	// runDequeuedExecution once the request has left the queue.
+	removed bool
 }
 
 func actionGroupLimits(req *ExecutionRequest) []groupLimit {
@@ -234,16 +239,29 @@ func (e *Executor) queueRequest(req *ExecutionRequest, wg *sync.WaitGroup) bool 
 
 func (e *Executor) drainGroupQueue() {
 	e.groupQueueMu.Lock()
+	next := e.takeAdmittedLocked()
+	e.groupQueueMu.Unlock()
 
+	if next != nil {
+		go e.runDequeuedExecution(next)
+	}
+}
+
+// takeAdmittedLocked removes the first queued request from the queue when its
+// groups have room, and returns it. The request is first moved to its action
+// as it is configured now, so the groups checked are the ones the action is in
+// now, not when it was queued. A request whose action has been removed is
+// taken at once, to be blocked.
+func (e *Executor) takeAdmittedLocked() *queuedExecution {
 	if len(e.groupQueue) == 0 {
-		e.groupQueueMu.Unlock()
-		return
+		return nil
 	}
 
 	next := e.groupQueue[0]
-	if !e.groupsHaveCapacityForQueued(next.req) {
-		e.groupQueueMu.Unlock()
-		return
+	next.removed = !e.refreshQueuedBinding(next.req)
+
+	if !next.removed && !e.groupsHaveCapacityForQueued(next.req) {
+		return nil
 	}
 
 	e.groupQueue = e.groupQueue[1:]
@@ -253,9 +271,7 @@ func (e *Executor) drainGroupQueue() {
 		entry.QueuedForGroup = ""
 	})
 
-	e.groupQueueMu.Unlock()
-
-	go e.runDequeuedExecution(next)
+	return next
 }
 
 func (e *Executor) runDequeuedExecution(queued *queuedExecution) {
@@ -263,7 +279,10 @@ func (e *Executor) runDequeuedExecution(queued *queuedExecution) {
 
 	req.skipRequestRegistration = true
 
-	if e.refreshDequeuedRequest(req) {
+	if queued.removed {
+		blockQueuedRequestForRemovedAction(req)
+	} else {
+		req.AuthenticatedUser = userWithCurrentAcls(req.Cfg, req.AuthenticatedUser)
 		e.runExecutionSteps(req)
 	}
 
@@ -273,18 +292,16 @@ func (e *Executor) runDequeuedExecution(queued *queuedExecution) {
 
 // The config can be reloaded while a request waits in the queue. The request
 // still holds the action and the user's ACLs as they were when it was queued,
-// so before it runs it is moved to the action as it is configured now, and the
-// user's ACLs are rebuilt from the current config. A request for an action
-// that has since been removed does not run.
-func (e *Executor) refreshDequeuedRequest(req *ExecutionRequest) bool {
+// so before it is admitted it is moved to the action as it is configured now,
+// and before it runs the user's ACLs are rebuilt from the current config. It
+// returns false when the action has since been removed.
+func (e *Executor) refreshQueuedBinding(req *ExecutionRequest) bool {
 	binding := e.currentBindingByID(req.Binding.ID)
 	if binding == nil {
-		blockQueuedRequestForRemovedAction(req)
 		return false
 	}
 
 	req.Binding = binding
-	req.AuthenticatedUser = userWithCurrentAcls(req.Cfg, req.AuthenticatedUser)
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
 		entry.Binding = binding
 	})

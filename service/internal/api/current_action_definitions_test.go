@@ -124,6 +124,35 @@ func TestQueuedRunUsesCurrentAclsAfterReload(t *testing.T) {
 	assert.NotContains(t, entry.Output, "OLD-DEFINITION-RAN")
 }
 
+// The queued run is moved to group h by a reload, while "busy" fills h. It
+// must wait for h, not start as soon as g has room.
+func TestQueuedRunWaitsForItsCurrentGroupAfterReload(t *testing.T) {
+	withBusyGroup := strings.Replace(queuedRunConfig, "actions:\n", `  h:
+    maxConcurrent: 1
+    queueSize: 5
+actions:
+  - title: Busy
+    id: busy
+    shell: sleep 2
+    groups: [h]
+    acls: [sys]
+`, 1)
+	s := newReloadAuthServer(t, withBusyGroup)
+
+	busyWg, busyID := s.ex.ExecRequest(&executor.ExecutionRequest{Binding: s.ex.FindBindingByID("busy"), Cfg: s.cfg, AuthenticatedUser: auth.UserFromSystem(s.cfg, "cron")})
+	trackingID := queueTargetBehindHold(t, s)
+
+	s.reload(t, strings.Replace(withBusyGroup, "echo OLD-DEFINITION-RAN\n    groups: [g]", "echo OLD-DEFINITION-RAN\n    groups: [h]", 1))
+
+	entry := waitForQueuedRun(t, s, trackingID)
+	busyWg.Wait()
+	busy, ok := s.ex.GetLog(busyID)
+	require.True(t, ok)
+
+	assert.False(t, entry.Blocked)
+	assert.False(t, entry.DatetimeFinished.Before(busy.DatetimeFinished), "the queued run ran while its current group was full")
+}
+
 const logAclConfig = `
 authLocalUsers:
   enabled: true
