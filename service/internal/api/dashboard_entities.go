@@ -108,7 +108,7 @@ func cloneLinkItem(subitem *config.DashboardComponent, ent *entities.Entity, clo
 }
 
 func cloneNonLinkItem(subitem *config.DashboardComponent, ent *entities.Entity, entityType string, clone *apiv1.DashboardComponent, rr *DashboardRenderRequest) *apiv1.DashboardComponent {
-	clone.Title = tpl.ParseTemplateOfActionBeforeExec(subitem.Title, ent)
+	clone.Title = parseComponentTitle(subitem.Type, subitem.Title, ent, rr.cfg)
 	clone.Type = subitem.Type
 
 	if isDirectoryWithEntity(clone.Type, ent, entityType) {
@@ -169,4 +169,15 @@ func isViewableEntityBindingForTitle(binding *executor.ActionBinding, title stri
 	}
 
 	return rr.canViewBindingForDashboard(binding)
+}
+
+// parseComponentTitle renders a dashboard component title against an entity.
+// Display titles are shown as HTML in the web UI, so entity values in them
+// are HTML-escaped (unless insecureAllowHtml); other titles are plain text.
+func parseComponentTitle(componentType string, title string, ent *entities.Entity, cfg *config.Config) string {
+	if componentType == "display" {
+		return tpl.ParseTemplateForHTML(title, ent, cfg.InsecureAllowHtml)
+	}
+
+	return tpl.ParseTemplateOfActionBeforeExec(title, ent)
 }

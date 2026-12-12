@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/OliveTin/OliveTin/internal/logfilter"
@@ -21,18 +22,18 @@ func filterRecordFromEntry(entry *InternalLogEntry) logfilter.Record {
 	}
 }
 
-func applyLogFilter(entries []*InternalLogEntry, program *vm.Program) ([]*InternalLogEntry, error) {
+func applyLogFilter(ctx context.Context, entries []*InternalLogEntry, program *vm.Program) ([]*InternalLogEntry, error) {
 	if program == nil {
 		return entries, nil
 	}
-	return filterEntries(entries, program)
+	return filterEntries(logfilter.NewEvaluator(ctx, program), entries)
 }
 
-func filterEntries(entries []*InternalLogEntry, program *vm.Program) ([]*InternalLogEntry, error) {
+func filterEntries(evaluator *logfilter.Evaluator, entries []*InternalLogEntry) ([]*InternalLogEntry, error) {
 	filtered := make([]*InternalLogEntry, 0, len(entries))
 	for _, entry := range entries {
 		var err error
-		filtered, err = appendMatchingEntry(filtered, entry, program)
+		filtered, err = appendMatchingEntry(filtered, entry, evaluator)
 		if err != nil {
 			return nil, err
 		}
@@ -40,11 +41,11 @@ func filterEntries(entries []*InternalLogEntry, program *vm.Program) ([]*Interna
 	return filtered, nil
 }
 
-func appendMatchingEntry(filtered []*InternalLogEntry, entry *InternalLogEntry, program *vm.Program) ([]*InternalLogEntry, error) {
+func appendMatchingEntry(filtered []*InternalLogEntry, entry *InternalLogEntry, evaluator *logfilter.Evaluator) ([]*InternalLogEntry, error) {
 	if entry == nil {
 		return nil, fmt.Errorf("log entry is nil")
 	}
-	matched, err := entryMatchesFilter(entry, program)
+	matched, err := entryMatchesFilter(entry, evaluator)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +55,8 @@ func appendMatchingEntry(filtered []*InternalLogEntry, entry *InternalLogEntry, 
 	return filtered, nil
 }
 
-func entryMatchesFilter(entry *InternalLogEntry, program *vm.Program) (bool, error) {
-	matched, err := logfilter.Matches(program, filterRecordFromEntry(entry))
+func entryMatchesFilter(entry *InternalLogEntry, evaluator *logfilter.Evaluator) (bool, error) {
+	matched, err := evaluator.Match(filterRecordFromEntry(entry))
 	if err != nil {
 		return false, fmt.Errorf("filter evaluation failed: %w", err)
 	}

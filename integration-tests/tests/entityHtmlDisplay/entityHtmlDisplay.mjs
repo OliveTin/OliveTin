@@ -20,7 +20,7 @@ describe('config: entityHtmlDisplay', function () {
     takeScreenshotOnFailure(this.currentTest, webdriver)
   })
 
-  it('renders entity HTML content inside display components (#804)', async function () {
+  it('renders entity HTML content inside display components with insecureAllowHtml (#804)', async function () {
     await getRootAndWait()
     await webdriver.get(runner.baseUrl() + 'dashboards/Html%20Display%20Dashboard')
     await waitForDashboardLoaded()

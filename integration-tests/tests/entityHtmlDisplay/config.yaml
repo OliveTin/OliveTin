@@ -7,6 +7,9 @@ listenAddressSingleHTTPFrontend: 0.0.0.0:1337
 logLevel: "DEBUG"
 checkForUpdates: false
 
+# Entity values are HTML-escaped by default; this test covers the opt-out.
+insecureAllowHtml: true
+
 entities:
   - file: entities/html_display.yaml
     name: html_display
