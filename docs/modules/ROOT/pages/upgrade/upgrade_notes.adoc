@@ -3,6 +3,16 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+[#next-release]
+== Next release (unreleased)
+
+[#log-output-truncated]
+=== Action output is now limited to the last 1 MiB for each execution
+
+OliveTin used to keep all the output of every execution in memory, however large. It now keeps the last 1 MiB. When an action prints more, the older output is dropped and the stored output starts with `OliveTin::output truncated, showing the last 1 MiB`. This applies to the log view, logs saved with `saveLogs`, and the output passed to `shellAfterCompleted`. Searching the logs also stops with an error once a search has looked through about 256 MiB of output.
+
+This affects you if an action prints more than 1 MiB and you rely on the start of that output in OliveTin. Set `logOutputMaxBytes` to a larger value, or have the action write its full output to a file. See xref:logs/saving.adoc#log-output-max-bytes[How much output is kept for each execution].
+
 [#release-3000-24-1]
 == 3000.24.1
 

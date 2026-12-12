@@ -18,6 +18,27 @@ logHistoryLimit: 5000
 
 Logs saved to disk with `saveLogs` are not removed. When OliveTin starts, it loads the newest saved logs up to the limit.
 
+[#log-output-max-bytes]
+== How much output is kept for each execution
+
+OliveTin keeps the last 1 MiB of output for each execution. When an action prints more than that, the older output is dropped, and the output starts with this line:
+
+----
+OliveTin::output truncated, showing the last 1 MiB
+----
+
+This limit applies to the output shown in the web interface, the output saved by `saveLogs`, and the output passed to `shellAfterCompleted`. Output streamed to the web interface while the action runs is sent in full.
+
+You can change the limit, in bytes, with `logOutputMaxBytes`:
+
+[source,yaml]
+.`config.yaml`
+----
+logOutputMaxBytes: 4194304 # 4 MiB
+----
+
+Each execution can hold up to twice this amount in memory while it runs, so keep it modest if you keep a large `logHistoryLimit`. If an action produces a lot of output that you need to keep, have the action write it to a file instead.
+
 When `saveLogs` is enabled, OliveTin writes a file for each configured directory when an execution finishes — a results YAML when `resultsDirectory` is set, and an output log when `outputDirectory` is set. If only one directory is configured, only that file type is written. This includes blocked runs (for example when concurrency or rate limits prevent the action from starting).
 
 You can configure the global setting for saving logs, or override it on a per-action basis;
