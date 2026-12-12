@@ -44,7 +44,7 @@ the setting. OliveTin keeps running, apart from the first row below.
 | `listenAddressPrometheus` | The Prometheus listener is not started.
 | `authJwtAud`, `authJwtHmacSecret`, `authJwtCertsUrl`, `authJwtPubKeyPath` | JWT authentication is turned off, so every JWT is refused.
 | `authRequireGuestsToLogin` | Treated as `true`, so guests must log in.
-| `authOAuth2Providers.<name>.clientId`, `authOAuth2Providers.<name>.clientSecret` | That OAuth2 provider is turned off.
+| `authOAuth2Providers.<name>.clientId`, `authOAuth2Providers.<name>.clientSecret`, or the provider name `<name>` itself | That OAuth2 provider is turned off. A provider name that uses a variable that is set is matched by its expanded name.
 | `secret` of an `execOnWebhook` entry, including in a dashboard `inlineAction` | The secret is cleared, so the webhook refuses every request (unless its `authType` is `none`).
 |===
 
