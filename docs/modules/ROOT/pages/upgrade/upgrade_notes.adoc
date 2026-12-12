@@ -3,6 +3,28 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+[#next-release]
+== Next release (unreleased)
+
+[#argument-names-reserved-env]
+=== Arguments named `path`, `home`, `ld_preload` and similar no longer run
+
+OliveTin passes each argument to the command as an upper-case environment variable, which used to replace the variable of the same name. An argument named `path` replaced `PATH`, and one named `ld_preload` replaced `LD_PRELOAD`, which changes which programs and libraries the command runs. Arguments named `PATH`, `IFS`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `PS4`, `SHELLOPTS`, `BASHOPTS`, `PYTHONPATH`, `PERL5LIB`, `NODE_OPTIONS`, or starting with `LD_` or `DYLD_`, in any case, are now a config error. The action does not run, and the Diagnostics page shows an `arg_name_reserved_env` error.
+
+This affects you if an action has an argument with one of those names, for example a file argument called `path`. Rename the argument, such as to `target_path`, and change the templates that use it. See xref:args/intro.adoc#reserved-names[Reserved argument names].
+
+[#event-stream-per-user-limit]
+=== Limit on websocket connections per user
+
+OliveTin already accepted at most 16 websocket connections (used for live updates in the web UI) at a time. Each logged-in user can now have up to 4 of them, and guests up to 8 per IP address, so that one user or address cannot use all 16. Further connections are refused until one closes.
+
+This affects you if one user keeps more than 4 browser tabs or devices open on OliveTin. It also affects you if guests reach OliveTin through a reverse proxy and have more than 8 tabs open between them, because OliveTin sees them all as coming from the proxy's address. The extra tabs do not get live updates. Close tabs you do not use, or give users their own accounts. See xref:reverse-proxies/intro.adoc#handling-websockets[Handling websockets].
+
+[#login-page-hides-version]
+=== The login page no longer shows the version number
+
+When `authRequireGuestsToLogin` is `true`, the `defaultPolicy` no longer applies to visitors who are not logged in. The login page no longer shows the OliveTin version number or the number of config issues. They are shown again after logging in, if the user's policy allows it. No action is needed. See xref:security/example_login_required.adoc[Login required].
+
 [#release-3000-24-1]
 == 3000.24.1
 
