@@ -34,6 +34,7 @@ func (cfg *Config) Sanitize() {
 
 	cfg.sanitizeDashboardsForInlineActions()
 	cfg.assignStableActionIDs()
+	cfg.reportPendingActionIssues()
 
 	cfg.sanitizeActionGroups()
 	cfg.sanitizeEntities()
@@ -268,7 +269,7 @@ func (action *Action) sanitize(cfg *Config) {
 	action.Icon = lookupHTMLIcon(action.Icon, cfg.DefaultIconForActions)
 	migrateActionOnClick(action)
 	action.sanitizeJustification()
-	action.reportUnknownOnClick(cfg)
+	cfg.reportUnknownOnClick(action)
 	action.OnClick = sanitizeOnClick(action.OnClick, cfg)
 	action.PopupOnStart = action.OnClick
 
@@ -279,8 +280,33 @@ func (action *Action) sanitize(cfg *Config) {
 	action.Groups = dedupeStrings(action.Groups)
 
 	for idx := range action.Arguments {
-		action.Arguments[idx].sanitize(action)
+		action.Arguments[idx].sanitize(cfg, action)
 	}
+}
+
+// pendingActionIssue is an issue about an action held in
+// Config.pendingActionIssues until Sanitize has given the action its final ID.
+type pendingActionIssue struct {
+	action *Action
+	issue  configissues.Issue
+}
+
+// reportActionIssue records an issue about an action, to be reported by
+// reportPendingActionIssues once every action has its final ID. An action
+// without an id is given a stable ID only after all actions, inline dashboard
+// actions included, have been sanitized, so an issue that took the ID earlier
+// would name an ID that no action has, and be hidden from everyone.
+func (cfg *Config) reportActionIssue(action *Action, issue configissues.Issue) {
+	cfg.pendingActionIssues = append(cfg.pendingActionIssues, pendingActionIssue{action: action, issue: issue})
+}
+
+func (cfg *Config) reportPendingActionIssues() {
+	for _, pending := range cfg.pendingActionIssues {
+		pending.issue.ActionID = pending.action.ID
+		configissues.ReportSticky(pending.issue)
+	}
+
+	cfg.pendingActionIssues = nil
 }
 
 func dedupeStrings(values []string) []string {
@@ -531,18 +557,17 @@ func sanitizeOnClick(raw string, cfg *Config) string {
 	return cfg.DefaultOnClick
 }
 
-func (action *Action) reportUnknownOnClick(cfg *Config) {
+func (cfg *Config) reportUnknownOnClick(action *Action) {
 	// On a second sanitize pass, an action's onclick may already hold the
 	// (separately reported) defaultOnClick value.
 	if isKnownOnClick(action.OnClick) || action.OnClick == cfg.DefaultOnClick {
 		return
 	}
 
-	configissues.ReportSticky(configissues.Issue{
+	cfg.reportActionIssue(action, configissues.Issue{
 		Severity:    configissues.SeverityWarning,
 		Code:        configissues.CodeOnClickUnknown,
 		Message:     fmt.Sprintf("Unknown onclick value %q, using defaultOnClick (%q) instead", action.OnClick, cfg.DefaultOnClick),
-		ActionID:    action.ID,
 		ActionTitle: action.Title,
 		Source:      action.OnClick,
 		ConfigFile:  action.SourceFile,
@@ -605,7 +630,7 @@ func (cfg *Config) sanitizeOnClickDefaults() {
 	cfg.DefaultPopupOnStart = cfg.DefaultOnClick
 }
 
-func (arg *ActionArgument) sanitize(action *Action) {
+func (arg *ActionArgument) sanitize(cfg *Config, action *Action) {
 	if arg.Title == "" {
 		arg.Title = arg.Name
 	}
@@ -616,24 +641,20 @@ func (arg *ActionArgument) sanitize(action *Action) {
 		}
 	}
 
-	arg.sanitizeNoType(action)
+	arg.sanitizeNoType(cfg, action)
 	// Checklist configuration problems are reported by configcheck.
 }
 
-func (arg *ActionArgument) sanitizeNoType(action *Action) {
+func (arg *ActionArgument) sanitizeNoType(cfg *Config, action *Action) {
 	if len(arg.Choices) == 0 && arg.Type == "" {
-		issue := configissues.Issue{
+		cfg.reportActionIssue(action, configissues.Issue{
 			Severity:     configissues.SeverityWarning,
 			Code:         configissues.CodeArgTypeUnset,
 			Message:      "Argument type isn't set, will default to 'ascii' but this may not be safe",
 			ArgumentName: arg.Name,
-		}
-		if action != nil {
-			issue.ActionID = action.ID
-			issue.ActionTitle = action.Title
-			issue.ConfigFile = action.SourceFile
-		}
-		configissues.ReportSticky(issue)
+			ActionTitle:  action.Title,
+			ConfigFile:   action.SourceFile,
+		})
 		arg.Type = "ascii"
 	}
 }

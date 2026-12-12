@@ -404,3 +404,27 @@ func TestActionsWithoutIDThatShareATitleButDifferGetLastingIDs(t *testing.T) {
 	assert.Equal(t, first[0].ID, second[0].ID)
 	assert.Equal(t, first[1].ID, second[1].ID)
 }
+
+// Issues about an action without an id name the ID it ends up with, so that
+// they are shown to the users who may see that action.
+func TestIssuesOfActionWithoutIDNameItsFinalID(t *testing.T) {
+	configissues.BeginConfigLoad()
+	c := DefaultConfig()
+	c.Actions = []*Action{{Title: "Ping", Shell: "echo {{ host }}", OnClick: "myexample", Arguments: []ActionArgument{{Name: "host"}}}}
+	c.Dashboards = []*DashboardComponent{{Title: "Dash", Contents: []*DashboardComponent{
+		{Title: "Inline", InlineAction: &Action{Shell: "echo {{ name }}", Arguments: []ActionArgument{{Name: "name"}}}},
+	}}}
+	c.Sanitize()
+
+	idsByTitle := map[string]string{}
+	for _, action := range c.Actions {
+		idsByTitle[action.Title] = action.ID
+	}
+
+	issues := append(stickyIssuesWithCode(configissues.CodeArgTypeUnset), stickyIssuesWithCode(configissues.CodeOnClickUnknown)...)
+	require.Len(t, issues, 3)
+	for _, issue := range issues {
+		assert.Equal(t, idsByTitle[issue.ActionTitle], issue.ActionID, "%s issue of %q", issue.Code, issue.ActionTitle)
+	}
+}
+

@@ -247,6 +247,7 @@ type Config struct {
 	Entities                           []*EntityFile              `koanf:"entities"`
 	Dashboards                         []*DashboardComponent      `koanf:"dashboards"`
 	sourceFiles                        []string
+	pendingActionIssues                []pendingActionIssue
 	AuthLocalUsers                     AuthLocalUsersConfig `koanf:"authLocalUsers"`
 	LogHistoryPageSize                 int64                `koanf:"logHistoryPageSize"`
 	LogHistoryLimit                    int                  `koanf:"logHistoryLimit"`
