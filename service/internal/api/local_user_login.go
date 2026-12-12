@@ -99,7 +99,7 @@ func compareAgainstDummyHash(password string) error {
 func checkUserPassword(cfg *config.Config, username, password string) (bool, error) {
 	user := cfg.FindUserByUsername(username)
 	if user == nil || user.Password == "" {
-		log.WithFields(log.Fields{"username": username}).Warn("Failed to check password for user, as the username was not found or has no password")
+		log.WithFields(log.Fields{"username": usernameForLog(username)}).Warn("Failed to check password for user, as the username was not found or has no password")
 		return false, compareAgainstDummyHash(password)
 	}
 
@@ -112,7 +112,7 @@ func comparePasswordAndLogResult(password, hash, username string) (bool, error) 
 		return false, err
 	}
 	if !match {
-		log.WithFields(log.Fields{"username": username}).Warn("Password does not match for user")
+		log.WithFields(log.Fields{"username": usernameForLog(username)}).Warn("Password does not match for user")
 		return false, nil
 	}
 	return true, nil
