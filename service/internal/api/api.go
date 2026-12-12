@@ -123,10 +123,10 @@ func (api *oliveTinAPI) KillAction(ctx ctx.Context, req *connect.Request[apiv1.K
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("log entry has no binding for tracking ID %s", req.Msg.ExecutionTrackingId))
 	}
 
-	action := execReqLogEntry.Binding.Action
+	action := api.currentActionForLogEntry(execReqLogEntry)
 
 	if action == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action not found for tracking ID %s", req.Msg.ExecutionTrackingId))
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action for tracking ID %s is no longer in the configuration", req.Msg.ExecutionTrackingId))
 	}
 
 	log.Warnf("Killing execution request by tracking ID: %v", req.Msg.ExecutionTrackingId)
@@ -430,8 +430,8 @@ func (api *oliveTinAPI) internalLogEntryToPb(logEntry *executor.InternalLogEntry
 		Arguments:                logEntryArgumentsToProto(logEntry.Arguments),
 	}
 
-	if !pble.ExecutionFinished && logEntry.Binding != nil && logEntry.Binding.Action != nil {
-		pble.CanKill = acl.IsAllowedKill(api.cfg, authenticatedUser, logEntry.Binding.Action)
+	if action := api.currentActionForLogEntry(logEntry); !pble.ExecutionFinished && action != nil {
+		pble.CanKill = acl.IsAllowedKill(api.cfg, authenticatedUser, action)
 	}
 
 	return pble
@@ -733,12 +733,20 @@ func isValidLogEntry(e *executor.InternalLogEntry) bool {
 	return e != nil && e.Binding != nil && e.Binding.Action != nil
 }
 
-// isLogEntryAllowed checks if a log entry is allowed to be viewed by the user.
+// isLogEntryAllowed checks if a log entry is allowed to be viewed by the user,
+// against the action's current ACLs rather than those it ran with.
 func (api *oliveTinAPI) isLogEntryAllowed(e *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) bool {
-	if user == nil || !isValidLogEntry(e) {
-		return false
+	return api.executor.IsLogEntryAllowed(api.cfg, user, e)
+}
+
+// currentActionForLogEntry returns the action a log entry belongs to, as it is
+// configured now, or nil if it has been removed.
+func (api *oliveTinAPI) currentActionForLogEntry(e *executor.InternalLogEntry) *config.Action {
+	binding := api.executor.CurrentBindingForLogEntry(e)
+	if binding == nil {
+		return nil
 	}
-	return acl.IsAllowedLogs(api.cfg, user, e.Binding.Action)
+	return binding.Action
 }
 
 func (api *oliveTinAPI) requireLogEntryAllowed(entry *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) error {
@@ -1890,8 +1898,8 @@ func (api *oliveTinAPI) restartActionLogEntry(executionTrackingId string) (*exec
 // action as it is configured now, with its current ACLs, and so that actions
 // removed from the config cannot be restarted.
 func (api *oliveTinAPI) currentBindingForRestart(entry *executor.InternalLogEntry, executionTrackingId string) (*executor.ActionBinding, error) {
-	binding := api.executor.FindBindingByID(entry.Binding.ID)
-	if binding == nil || binding.Action == nil {
+	binding := api.executor.CurrentBindingForLogEntry(entry)
+	if binding == nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action for tracking ID %s is no longer in the configuration", executionTrackingId))
 	}
 

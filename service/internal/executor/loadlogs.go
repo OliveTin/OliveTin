@@ -124,24 +124,30 @@ func (e *Executor) loadLogFileFromPath(resultsDir, filename string) (*InternalLo
 	return &logEntry, true
 }
 
-// Skipped when the entry already has a valid binding or has no ActionConfigTitle (e.g. action/entity removed from config).
+// The binding saved in a log file is never used: it holds the action as it
+// was configured when the log was written, ACLs included, and the file itself
+// could have been edited. The entry is linked to the current binding with the
+// same ID, or failing that the same action title, and to no binding when the
+// action is no longer configured.
 func (e *Executor) restoreBindingForLogEntry(logEntry *InternalLogEntry, filepath string) {
-	if e.hasValidBinding(logEntry) || logEntry.ActionConfigTitle == "" {
-		return
+	binding := e.currentBindingForLoadedLog(logEntry)
+	if binding == nil {
+		e.logBindingNotFound(logEntry, filepath)
 	}
 
-	binding := e.findBindingByActionTitle(logEntry.ActionConfigTitle, logEntry.EntityPrefix)
-	if binding != nil {
-		logEntry.Binding = binding
-		return
-	}
-
-	e.logBindingNotFound(logEntry, filepath)
-	logEntry.Binding = nil
+	logEntry.Binding = binding
 }
 
-func (e *Executor) hasValidBinding(logEntry *InternalLogEntry) bool {
-	return logEntry.Binding != nil && logEntry.Binding.Action != nil
+func (e *Executor) currentBindingForLoadedLog(logEntry *InternalLogEntry) *ActionBinding {
+	if binding := e.CurrentBindingForLogEntry(logEntry); binding != nil {
+		return binding
+	}
+
+	if logEntry.ActionConfigTitle == "" {
+		return nil
+	}
+
+	return e.findBindingByActionTitle(logEntry.ActionConfigTitle, logEntry.EntityPrefix)
 }
 
 func (e *Executor) logBindingNotFound(logEntry *InternalLogEntry, filepath string) {

@@ -324,14 +324,6 @@ func (e *Executor) GetLogTrackingIds(startOffset int64, pageCount int64) ([]*Int
 	return trackingIds, pagingResult
 }
 
-func isValidLogEntryForACL(entry *InternalLogEntry) bool {
-	return entry != nil && entry.Binding != nil && entry.Binding.Action != nil
-}
-
-func isLogEntryAllowedByACL(cfg *config.Config, user *authpublic.AuthenticatedUser, entry *InternalLogEntry) bool {
-	return acl.IsAllowedLogs(cfg, user, entry.Binding.Action)
-}
-
 func (e *Executor) filterLogsByACL(cfg *config.Config, user *authpublic.AuthenticatedUser, dateFilter string) []*InternalLogEntry {
 	e.logmutex.RLock()
 	defer e.logmutex.RUnlock()
@@ -342,7 +334,7 @@ func (e *Executor) filterLogsByACL(cfg *config.Config, user *authpublic.Authenti
 	for _, trackingId := range e.logsTrackingIdsByDate {
 		entry := e.logs[trackingId]
 
-		if shouldIncludeLogEntry(cfg, user, entry, filterDate, hasDateFilter) {
+		if e.shouldIncludeLogEntry(cfg, user, entry, filterDate, hasDateFilter) {
 			filtered = append(filtered, cloneInternalLogEntry(entry))
 		}
 	}
@@ -369,12 +361,8 @@ func parseDateFilter(dateFilter string) (filterDate time.Time, hasDateFilter boo
 }
 
 // shouldIncludeLogEntry determines if a log entry should be included based on ACL and date filter.
-func shouldIncludeLogEntry(cfg *config.Config, user *authpublic.AuthenticatedUser, entry *InternalLogEntry, filterDate time.Time, hasDateFilter bool) bool {
-	if !isValidLogEntryForACL(entry) {
-		return false
-	}
-
-	if !isLogEntryAllowedByACL(cfg, user, entry) {
+func (e *Executor) shouldIncludeLogEntry(cfg *config.Config, user *authpublic.AuthenticatedUser, entry *InternalLogEntry, filterDate time.Time, hasDateFilter bool) bool {
+	if !e.IsLogEntryAllowed(cfg, user, entry) {
 		return false
 	}
 

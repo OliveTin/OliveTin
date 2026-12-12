@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 
+	authpublic "github.com/OliveTin/OliveTin/internal/auth/authpublic"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	log "github.com/sirupsen/logrus"
 )
@@ -262,7 +263,53 @@ func (e *Executor) runDequeuedExecution(queued *queuedExecution) {
 
 	req.skipRequestRegistration = true
 
-	e.runExecutionSteps(req)
+	if e.refreshDequeuedRequest(req) {
+		e.runExecutionSteps(req)
+	}
+
 	e.finishExecChain(req)
 	queued.wg.Done()
+}
+
+// The config can be reloaded while a request waits in the queue. The request
+// still holds the action and the user's ACLs as they were when it was queued,
+// so before it runs it is moved to the action as it is configured now, and the
+// user's ACLs are rebuilt from the current config. A request for an action
+// that has since been removed does not run.
+func (e *Executor) refreshDequeuedRequest(req *ExecutionRequest) bool {
+	binding := e.currentBindingByID(req.Binding.ID)
+	if binding == nil {
+		blockQueuedRequestForRemovedAction(req)
+		return false
+	}
+
+	req.Binding = binding
+	req.AuthenticatedUser = userWithCurrentAcls(req.Cfg, req.AuthenticatedUser)
+	req.mutateLogEntry(func(entry *InternalLogEntry) {
+		entry.Binding = binding
+	})
+
+	return true
+}
+
+func blockQueuedRequestForRemovedAction(req *ExecutionRequest) {
+	const msg = "Blocked from executing because the action was removed from the configuration while queued"
+
+	req.mutateLogEntry(func(entry *InternalLogEntry) {
+		entry.Output = msg
+		entry.Blocked = true
+	})
+
+	log.WithFields(log.Fields{
+		"actionTitle": req.logEntry.ActionTitle,
+		"bindingId":   req.Binding.ID,
+	}).Warn(msg)
+}
+
+func userWithCurrentAcls(cfg *config.Config, user *authpublic.AuthenticatedUser) *authpublic.AuthenticatedUser {
+	refreshed := *user
+	refreshed.Acls = nil
+	refreshed.BuildUserAcls(cfg)
+
+	return &refreshed
 }
