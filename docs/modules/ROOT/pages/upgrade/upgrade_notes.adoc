@@ -15,6 +15,15 @@ Local user logins with a `username` longer than 256 bytes are also refused, with
 
 The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
 
+[#oauth2-sessions-per-user]
+=== OAuth2 sessions are limited per user, and end when their provider is removed
+
+Each user can now have up to 10 OAuth2 sessions per provider at once. Logging in again after that ends the user's oldest session, instead of OliveTin refusing new logins once it held 10,000 sessions in total. Sessions from a provider that has been removed from `authOAuth2Providers` now stop working when the config reloads, and so do logins started through it.
+
+The `olivetin-oauth-state` cookie set when a login starts now holds a signed value instead of a plain random string. OliveTin no longer keeps logins that are in progress in memory, so starting a login can no longer be refused because too many were in progress.
+
+This affects you if you use OAuth2 and someone logs in from more than 10 browsers at once, or if you remove a provider while users are logged in through it. Those users are logged out and need to log in again. A login started before you upgrade has to be started again. See xref:security/oauth2.adoc#logins-and-sessions[OAuth2 logins and sessions].
+
 [#release-3000-24-1]
 == 3000.24.1
 

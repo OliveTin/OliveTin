@@ -25,6 +25,7 @@ import (
 	acl "github.com/OliveTin/OliveTin/internal/acl"
 	auth "github.com/OliveTin/OliveTin/internal/auth"
 	authpublic "github.com/OliveTin/OliveTin/internal/auth/authpublic"
+	"github.com/OliveTin/OliveTin/internal/auth/otoauth2"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	entities "github.com/OliveTin/OliveTin/internal/entities"
 	executor "github.com/OliveTin/OliveTin/internal/executor"
@@ -1493,6 +1494,12 @@ func buildPublicOAuth2ProvidersList(cfg *config.Config) []*apiv1.OAuth2Provider 
 	var publicProviders []*apiv1.OAuth2Provider
 
 	for providerKey, provider := range cfg.AuthOAuth2Providers {
+		if provider == nil {
+			continue
+		}
+
+		provider = otoauth2.CompletedProvider(providerKey, provider)
+
 		publicProviders = append(publicProviders, &apiv1.OAuth2Provider{
 			Title: provider.Title,
 			Icon:  provider.Icon,
