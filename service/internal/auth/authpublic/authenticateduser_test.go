@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	config "github.com/OliveTin/OliveTin/internal/config"
 )
 
 func Test_parseUsergroupLine(t *testing.T) {
@@ -53,4 +55,19 @@ func Test_parseUsergroupLine(t *testing.T) {
 			assert.Equal(t, tt.expectedGroups, user.parseUsergroupLine(tt.sep))
 		})
 	}
+}
+
+func TestEffectivePolicyIsEmptyForGuestWhoMustLogIn(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AuthRequireGuestsToLogin = true
+	cfg.DefaultPolicy.ShowDiagnostics = true
+	cfg.DefaultPolicy.ShowLogList = true
+	cfg.DefaultPolicy.ShowVersionNumber = true
+
+	u := &AuthenticatedUser{Username: "guest", Provider: "system"}
+	u.BuildUserAcls(cfg)
+
+	assert.False(t, u.EffectivePolicy.ShowDiagnostics)
+	assert.False(t, u.EffectivePolicy.ShowLogList)
+	assert.False(t, u.EffectivePolicy.ShowVersionNumber)
 }

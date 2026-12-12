@@ -432,6 +432,20 @@ func isUnsafeShellArgumentType(arg *config.ActionArgument) bool {
 	return inMap || (arg.Type == "checkbox" && len(arg.Choices) == 0)
 }
 
+// checkArgumentEnvironmentNames refuses actions with an argument whose name
+// would replace an environment variable such as PATH or LD_PRELOAD. These are
+// also shown as config errors on the Diagnostics page.
+func checkArgumentEnvironmentNames(action *config.Action) error {
+	for i := range action.Arguments {
+		name := action.Arguments[i].Name
+		if config.IsReservedEnvironmentArgumentName(name) {
+			return fmt.Errorf("action %q will not run: argument %q would replace the environment variable %s. Rename the argument", action.Title, name, config.ArgumentEnvironmentName(name))
+		}
+	}
+
+	return nil
+}
+
 func checkShellArgumentSafety(action *config.Action) error {
 	if action.Shell == "" {
 		return nil

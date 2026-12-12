@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -48,7 +49,17 @@ type oliveTinAPI struct {
 
 const maxEventStreamClients = 16
 
+// maxEventStreamClientsPerUser stops one logged-in user from taking every
+// EventStream slot. maxEventStreamClientsPerGuestAddress does the same for
+// guests, counted per remote address. Guests get more because everyone behind
+// a reverse proxy shares one address.
+const (
+	maxEventStreamClientsPerUser         = 4
+	maxEventStreamClientsPerGuestAddress = 8
+)
+
 var errEventStreamClientLimit = errors.New("too many concurrent event stream clients")
+var errEventStreamIdentityLimit = errors.New("too many concurrent event stream clients for this user or address")
 
 // This is used to avoid race conditions when iterating over the connectedClients map.
 // and holds the lock for as minimal time as possible to avoid blocking the API for too long.
@@ -67,6 +78,7 @@ type streamingClient struct {
 	AuthenticatedUser *authpublic.AuthenticatedUser
 	heartbeatStop     chan struct{}
 	heartbeatDone     chan struct{}
+	remoteHost        string
 	heartbeatStopOnce sync.Once
 }
 
@@ -1082,6 +1094,7 @@ func (api *oliveTinAPI) EventStream(ctx ctx.Context, req *connect.Request[apiv1.
 		heartbeatStop:     make(chan struct{}),
 		heartbeatDone:     make(chan struct{}),
 	}
+	client.remoteHost = remoteHost(req.Peer().Addr)
 
 	if err := api.registerStreamingClient(client); err != nil {
 		return connect.NewError(connect.CodeResourceExhausted, err)
@@ -1147,8 +1160,48 @@ func (api *oliveTinAPI) registerStreamingClient(client *streamingClient) error {
 		return errEventStreamClientLimit
 	}
 
+	key, limit := eventStreamLimitKey(client)
+	if api.countStreamingClientsWithKey(key) >= limit {
+		log.WithFields(log.Fields{
+			"limit":    limit,
+			"username": client.AuthenticatedUser.Username,
+		}).Warn("EventStream: rejecting client; per-user or per-address client limit reached")
+		return errEventStreamIdentityLimit
+	}
+
 	api.streamingClients[client] = struct{}{}
 	return nil
+}
+
+// countStreamingClientsWithKey must be called with streamingClientsMutex held.
+func (api *oliveTinAPI) countStreamingClientsWithKey(key string) int {
+	count := 0
+	for existing := range api.streamingClients {
+		if existingKey, _ := eventStreamLimitKey(existing); existingKey == key {
+			count++
+		}
+	}
+	return count
+}
+
+// eventStreamLimitKey groups EventStream clients for the per-identity limit.
+// Logged-in users are keyed by provider and username. Guests are keyed by
+// remote address, or all counted together when the address is not known.
+func eventStreamLimitKey(client *streamingClient) (string, int) {
+	user := client.AuthenticatedUser
+	if user.IsGuest() {
+		return "guest\x00" + client.remoteHost, maxEventStreamClientsPerGuestAddress
+	}
+
+	return "user\x00" + user.Provider + "\x00" + user.Username, maxEventStreamClientsPerUser
+}
+
+func remoteHost(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	return host
 }
 
 func (api *oliveTinAPI) sendEventStreamHeartbeats(client *streamingClient) {

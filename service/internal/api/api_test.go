@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -16,6 +17,7 @@ import (
 
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	apiv1connect "github.com/OliveTin/OliveTin/gen/olivetin/api/v1/apiv1connect"
+	"github.com/OliveTin/OliveTin/internal/auth"
 	authpublic "github.com/OliveTin/OliveTin/internal/auth/authpublic"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	"github.com/OliveTin/OliveTin/internal/entities"
@@ -861,13 +863,11 @@ func TestRegisterStreamingClientEnforcesLimit(t *testing.T) {
 	cfg := config.DefaultConfig()
 	ex := executor.DefaultExecutor(cfg)
 	api := newServer(ex)
-	user := &authpublic.AuthenticatedUser{Username: "limit-test"}
-
 	clients := make([]*streamingClient, 0, maxEventStreamClients)
-	for range maxEventStreamClients {
+	for i := range maxEventStreamClients {
 		client := &streamingClient{
 			channel:           make(chan *apiv1.EventStreamResponse, 1),
-			AuthenticatedUser: user,
+			AuthenticatedUser: &authpublic.AuthenticatedUser{Username: fmt.Sprintf("limit-test-%d", i)},
 			heartbeatStop:     make(chan struct{}),
 			heartbeatDone:     make(chan struct{}),
 		}
@@ -878,7 +878,7 @@ func TestRegisterStreamingClientEnforcesLimit(t *testing.T) {
 
 	overflow := &streamingClient{
 		channel:           make(chan *apiv1.EventStreamResponse, 1),
-		AuthenticatedUser: user,
+		AuthenticatedUser: &authpublic.AuthenticatedUser{Username: "limit-test-overflow"},
 		heartbeatStop:     make(chan struct{}),
 		heartbeatDone:     make(chan struct{}),
 	}
@@ -897,8 +897,8 @@ func TestRegisterStreamingClientEnforcesLimit(t *testing.T) {
 	api.removeClient(overflow)
 }
 
-// TestEventStreamReleasesSlotWhenClientDisconnects fills every EventStream slot,
-// disconnects all those clients and expects the slots to be released right
+// TestEventStreamReleasesSlotWhenClientDisconnects fills every EventStream slot
+// a guest address may hold, disconnects all those clients and expects the slots to be released right
 // away, so a new client is accepted instead of being rejected with
 // "concurrent client limit reached".
 func TestEventStreamReleasesSlotWhenClientDisconnects(t *testing.T) {
@@ -911,11 +911,11 @@ func TestEventStreamReleasesSlotWhenClientDisconnects(t *testing.T) {
 
 	server := ensureExecutorListener(ex)
 
-	cancels := make([]context.CancelFunc, 0, maxEventStreamClients)
-	for range maxEventStreamClients {
+	cancels := make([]context.CancelFunc, 0, maxEventStreamClientsPerGuestAddress)
+	for range maxEventStreamClientsPerGuestAddress {
 		cancels = append(cancels, openEventStreamAndReadHeartbeat(t, client))
 	}
-	require.Equal(t, maxEventStreamClients, countStreamingClients(server))
+	require.Equal(t, maxEventStreamClientsPerGuestAddress, countStreamingClients(server))
 
 	for _, cancel := range cancels {
 		cancel()
@@ -1251,4 +1251,79 @@ func TestValidateArgumentTypeBoundCustomRegexStillValidates(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.True(t, resp.Msg.Valid, "configured custom regex arguments must still validate")
+}
+
+func newLimitTestStreamingClient(user *authpublic.AuthenticatedUser, remoteHost string) *streamingClient {
+	client := &streamingClient{
+		channel:           make(chan *apiv1.EventStreamResponse, 1),
+		AuthenticatedUser: user,
+		remoteHost:        remoteHost,
+		heartbeatStop:     make(chan struct{}),
+		heartbeatDone:     make(chan struct{}),
+	}
+	close(client.heartbeatDone)
+	return client
+}
+
+func TestRegisterStreamingClientLimitsEachUser(t *testing.T) {
+	api := newServer(executor.DefaultExecutor(config.DefaultConfig()))
+	alice := &authpublic.AuthenticatedUser{Username: "alice", Provider: "local"}
+
+	for range maxEventStreamClientsPerUser {
+		require.NoError(t, api.registerStreamingClient(newLimitTestStreamingClient(alice, "192.0.2.1")))
+	}
+
+	err := api.registerStreamingClient(newLimitTestStreamingClient(alice, "192.0.2.2"))
+	require.ErrorIs(t, err, errEventStreamIdentityLimit)
+
+	sameNameOtherProvider := &authpublic.AuthenticatedUser{Username: "alice", Provider: "oauth2"}
+	require.NoError(t, api.registerStreamingClient(newLimitTestStreamingClient(sameNameOtherProvider, "192.0.2.1")))
+}
+
+func TestRegisterStreamingClientLimitsGuestsPerAddress(t *testing.T) {
+	api := newServer(executor.DefaultExecutor(config.DefaultConfig()))
+	guest := &authpublic.AuthenticatedUser{Username: "guest", Provider: "system"}
+
+	for range maxEventStreamClientsPerGuestAddress {
+		require.NoError(t, api.registerStreamingClient(newLimitTestStreamingClient(guest, "192.0.2.1")))
+	}
+
+	err := api.registerStreamingClient(newLimitTestStreamingClient(guest, "192.0.2.1"))
+	require.ErrorIs(t, err, errEventStreamIdentityLimit)
+
+	require.NoError(t, api.registerStreamingClient(newLimitTestStreamingClient(guest, "192.0.2.2")))
+}
+
+// TestEventStreamGuestCannotTakeEverySlot opens streams as a guest until the
+// server refuses, then checks that a logged-in user can still connect.
+func TestEventStreamGuestCannotTakeEverySlot(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AuthLocalUsers.Enabled = true
+	cfg.AuthLocalUsers.Users = []*config.LocalUser{{Username: "alice"}}
+	ex := executor.DefaultExecutor(cfg)
+	ex.RebuildActionMap()
+
+	ts, client := getNewTestServerAndClientWithExecutor(cfg, ex)
+	defer ts.Close()
+
+	for range maxEventStreamClientsPerGuestAddress {
+		cancel := openEventStreamAndReadHeartbeat(t, client)
+		defer cancel()
+	}
+
+	// Cancel before ts.Close runs, or Close waits for these streams forever.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stream, err := client.EventStream(ctx, connect.NewRequest(&apiv1.EventStreamRequest{}))
+	require.NoError(t, err)
+	require.False(t, stream.Receive())
+	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(stream.Err()))
+
+	sid := uuid.NewString()
+	auth.RegisterUserSession(cfg, "local", sid, "alice")
+	req := connect.NewRequest(&apiv1.EventStreamRequest{})
+	req.Header().Set("Cookie", "olivetin-sid-local="+sid)
+	userStream, err := client.EventStream(ctx, req)
+	require.NoError(t, err)
+	require.True(t, userStream.Receive(), "logged-in user was refused: %v", userStream.Err())
 }

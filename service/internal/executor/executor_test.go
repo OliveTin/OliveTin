@@ -1378,3 +1378,43 @@ func TestTriggeredRequestTags(t *testing.T) {
 	assert.Equal(t, []string{"trigger", "webhook"}, triggeredRequestTags(&ExecutionRequest{Tags: []string{"webhook"}}))
 	assert.Equal(t, []string{"trigger", "webhook"}, triggeredRequestTags(&ExecutionRequest{Tags: []string{"trigger", "webhook"}}))
 }
+
+func TestExecRefusesArgumentNameThatOverridesEnvironment(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Actions = []*config.Action{{
+		ID:            "env_collision",
+		Title:         "Env collision",
+		Exec:          []string{"echo", "the action ran"},
+		MaxConcurrent: 1,
+		MaxRate:       []config.RateSpec{},
+		Timeout:       5,
+		Arguments: []config.ActionArgument{
+			{Name: "path", Type: "ascii"},
+		},
+	}}
+	e := DefaultExecutor(cfg)
+	e.RebuildActionMap()
+
+	req := ExecutionRequest{
+		AuthenticatedUser: &authpublic.AuthenticatedUser{Username: "guest", Provider: "system"},
+		Cfg:               cfg,
+		Binding:           e.FindBindingWithNoEntity(cfg.Actions[0]),
+		Arguments:         map[string]string{"path": "nonexistentdir"},
+	}
+
+	wg, _ := e.ExecRequest(&req)
+	wg.Wait()
+
+	assert.NotContains(t, req.logEntry.Output, "the action ran")
+	assert.Contains(t, req.logEntry.Output, "environment variable PATH")
+}
+
+func TestBuildEnvDoesNotOverrideReservedEnvironmentVariables(t *testing.T) {
+	t.Setenv("PATH", "/usr/bin:/bin")
+
+	env := buildEnv(map[string]string{"path": "nonexistent-dir", "ld_preload": "/tmp/x.so", "name": "alice"})
+
+	assert.False(t, containsEnvPrefix(env, "PATH=nonexistent-dir"))
+	assert.False(t, containsEnvPrefix(env, "LD_PRELOAD="))
+	assert.True(t, containsEnvPrefix(env, "NAME=alice"))
+}

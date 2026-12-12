@@ -877,7 +877,7 @@ func stepACLCheck(req *ExecutionRequest) bool {
 }
 
 func stepParseArgs(req *ExecutionRequest) bool {
-	if !prepareArgumentsForExecution(req) {
+	if !prepareAndCheckArgumentsForExecution(req) {
 		return false
 	}
 
@@ -887,6 +887,18 @@ func stepParseArgs(req *ExecutionRequest) bool {
 	}
 
 	return ok
+}
+
+func prepareAndCheckArgumentsForExecution(req *ExecutionRequest) bool {
+	if !prepareArgumentsForExecution(req) {
+		return false
+	}
+
+	if err := checkArgumentEnvironmentNames(req.Binding.Action); err != nil {
+		return fail(req, err)
+	}
+
+	return true
 }
 
 func prepareArgumentsForExecution(req *ExecutionRequest) bool {
@@ -1189,10 +1201,11 @@ func buildEnv(args map[string]string) []string {
 	ret := append(os.Environ(), "OLIVETIN=1")
 
 	for k, v := range args {
-		varName := fmt.Sprintf("%v", strings.TrimSpace(strings.ToUpper(k)))
+		varName := config.ArgumentEnvironmentName(k)
 
 		// Skip arguments that might not have a name (eg, confirmation), as this causes weird bugs on Windows.
-		if varName == "" {
+		// Never let an argument replace PATH, LD_PRELOAD and similar variables.
+		if varName == "" || config.IsReservedEnvironmentArgumentName(k) {
 			continue
 		}
 

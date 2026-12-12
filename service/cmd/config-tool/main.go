@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -76,7 +77,7 @@ func backupOriginalConfig(configPath string) {
 	if err != nil {
 		log.Fatalf("Error reading config for backup: %v", err)
 	}
-	err = os.WriteFile(originalConfigPath, data, 0644)
+	err = writeNewPrivateFile(originalConfigPath, data)
 	if err != nil {
 		log.Fatalf("Error writing backup config: %v", err)
 	}
@@ -187,10 +188,71 @@ func saveConfig(configPath string, k *koanf.Koanf) {
 		log.Fatalf("Error marshalling config: %v", err)
 	}
 
-	err = os.WriteFile(configPath, out, 0644)
+	err = writeFileAtomic(configPath, out)
 	if err != nil {
 		log.Fatalf("Error saving config: %v", err)
 	}
 
 	log.Infof("Config saved to %s", configPath)
+}
+
+// The backup holds password hashes and other secrets, so only the owner may
+// read it. O_EXCL refuses to write through a file or link that appeared after
+// the existence check.
+func writeNewPrivateFile(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+
+	return writeAndClose(f, data)
+}
+
+func writeAndClose(f *os.File, data []byte) error {
+	_, err := f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+
+	return errors.Join(err, f.Close())
+}
+
+// existingFileMode returns the permissions of path, or 0600 if it does not exist.
+func existingFileMode(path string) os.FileMode {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0o600
+	}
+
+	return info.Mode().Perm()
+}
+
+// writeFileAtomic writes to a temporary file in the same directory and renames
+// it over path, so the config is never left half written. The file keeps its
+// current permissions.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+
+	err = replaceWithTempFile(tmp, path, data)
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+
+	return err
+}
+
+func replaceWithTempFile(tmp *os.File, path string, data []byte) error {
+	if err := tmp.Chmod(existingFileMode(path)); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+
+	if err := writeAndClose(tmp, data); err != nil {
+		return err
+	}
+
+	return os.Rename(tmp.Name(), path)
 }

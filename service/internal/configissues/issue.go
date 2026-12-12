@@ -7,6 +7,7 @@ const (
 	CodeActionGroupUnknown     = "action_group_unknown"
 	CodeActionGroupUnenforced  = "action_group_unenforced"
 	CodeArgTypeUnset           = "arg_type_unset"
+	CodeArgNameReservedEnv     = "arg_name_reserved_env"
 	CodeChecklistNoChoices     = "checklist_no_choices"
 	CodeEntityArgumentChoices  = "entity_argument_choices"
 	CodeEnvUnset               = "env_unset"
