@@ -65,14 +65,14 @@ func TestCompileRejectsUnknownField(t *testing.T) {
 }
 
 func TestIncludesReturnsErrorsForMalformedArguments(t *testing.T) {
-	_, err := includes("only-one")
+	_, err := NewEvaluator(t.Context(), nil).includes("only-one")
 	require.Error(t, err)
 
-	_, err = includes(123, "needle")
+	_, err = NewEvaluator(t.Context(), nil).includes(123, "needle")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "haystack")
 
-	_, err = includes("hay", 123)
+	_, err = NewEvaluator(t.Context(), nil).includes("hay", 123)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "needle")
 }

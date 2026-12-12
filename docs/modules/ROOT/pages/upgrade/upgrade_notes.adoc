@@ -31,6 +31,13 @@ Display titles and action icons are shown as HTML in the web UI. Entity field va
 
 This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
 
+[#log-output-truncated]
+=== Action output is now limited to the last 1 MiB for each execution
+
+OliveTin used to keep all the output of every execution in memory, however large. It now keeps the last 1 MiB. When an action prints more, the older output is dropped and the stored output starts with `OliveTin::output truncated, showing the last 1 MiB`. This applies to the log view, logs saved with `saveLogs`, and the output passed to `shellAfterCompleted`. Searching the logs also stops with an error once a search has looked through about 256 MiB of output.
+
+This affects you if an action prints more than 1 MiB and you rely on the start of that output in OliveTin. Set `logOutputMaxBytes` to a larger value, or have the action write its full output to a file. See xref:logs/saving.adoc#log-output-max-bytes[How much output is kept for each execution].
+
 [#release-3000-24-1]
 == 3000.24.1
 
