@@ -24,6 +24,13 @@ The `olivetin-oauth-state` cookie set when a login starts now holds a signed val
 
 This affects you if you use OAuth2 and someone logs in from more than 10 browsers at once, or if you remove a provider while users are logged in through it. Those users are logged out and need to log in again. A login started before you upgrade has to be started again. See xref:security/oauth2.adoc#logins-and-sessions[OAuth2 logins and sessions].
 
+[#entity-values-escaped-in-html]
+=== Entity values are HTML-escaped in display titles and action icons
+
+Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Values are escaped for where they appear, so a value in a `src` or `href` attribute is percent-encoded, and a `javascript:` URL is replaced with `#ZgotmplZ`. A display title or icon that uses entity values and is not well-formed HTML, for example one that ends inside an unclosed tag, is now shown as empty, with an error in the log. Action titles, commands and other plain-text uses are unchanged.
+
+This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
+
 [#release-3000-24-1]
 == 3000.24.1
 

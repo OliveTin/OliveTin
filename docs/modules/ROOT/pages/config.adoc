@@ -108,6 +108,7 @@ When `config.yaml` changes while OliveTin is running, OliveTin loads it again fr
 | `security.contentSecurityPolicy` | CSP header value when `security.headerContentSecurityPolicy` is enabled. If empty, a built-in default is used. | (built-in default) | Live reloadable | xref:security/content_security_policy.adoc[Content Security Policy headers]
 | `security.headerXFrameOptions` | Whether to send an `X-Frame-Options` header from the single HTTP frontend. | `true` | Live reloadable | xref:security/embedding_iframe.adoc[Embedding OliveTin in an iframe]
 | `security.xFrameOptions` | `X-Frame-Options` header value when `security.headerXFrameOptions` is enabled. | `DENY` | Live reloadable | xref:security/embedding_iframe.adoc[Embedding OliveTin in an iframe]
+| `insecureAllowHtml` | Put entity field values into display titles and action icons without HTML-escaping them, so HTML in entity files is rendered. Only set this if you trust every entity file completely. | `false` | Live reloadable | xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML]
 |===
 
 == Networking Configuration

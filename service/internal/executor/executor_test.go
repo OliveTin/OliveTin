@@ -123,6 +123,45 @@ func TestStepRequestActionPopulateLogEntryResolvesEntityTemplates(t *testing.T) 
 	assert.Equal(t, "foo-key", req.logEntry.EntityPrefix)
 }
 
+func entityHtmlLogEntryRequest(cfg *config.Config) *ExecutionRequest {
+	return &ExecutionRequest{
+		logEntry: &InternalLogEntry{},
+		Cfg:      cfg,
+		Binding: &ActionBinding{
+			Action: &config.Action{
+				Title: "Restart {{ .CurrentEntity.name }}",
+				Icon:  "<span>{{ .CurrentEntity.icon }}</span>",
+			},
+			Entity: &entities.Entity{
+				Data: map[string]any{
+					"name": "a & b",
+					"icon": "<img src=x onerror=alert(1)>",
+				},
+				UniqueKey: "e",
+			},
+		},
+	}
+}
+
+func TestStepRequestActionPopulateLogEntryEscapesEntityHtmlInIcon(t *testing.T) {
+	req := entityHtmlLogEntryRequest(config.DefaultConfig())
+
+	stepRequestActionPopulateLogEntry(req)
+
+	assert.Equal(t, "Restart a & b", req.logEntry.ActionTitle)
+	assert.Equal(t, "<span>&lt;img src=x onerror=alert(1)&gt;</span>", req.logEntry.ActionIcon)
+}
+
+func TestStepRequestActionPopulateLogEntryInsecureAllowHtml(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.InsecureAllowHtml = true
+	req := entityHtmlLogEntryRequest(cfg)
+
+	stepRequestActionPopulateLogEntry(req)
+
+	assert.Equal(t, "<span><img src=x onerror=alert(1)></span>", req.logEntry.ActionIcon)
+}
+
 func TestExecNonExistant(t *testing.T) {
 	e, cfg := testingExecutor()
 
