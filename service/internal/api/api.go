@@ -230,11 +230,19 @@ func (api *oliveTinAPI) applyLocalLoginResult(req *apiv1.LocalUserLoginRequest, 
 			response.Header().Set("Set-Cookie", cookie.String())
 			log.WithFields(log.Fields{"username": user.Username}).Info("LocalUserLogin: User logged in successfully.")
 		} else {
-			log.WithFields(log.Fields{"username": req.Username}).Warn("LocalUserLogin: Password matched but user lookup failed.")
+			log.WithFields(log.Fields{"username": usernameForLog(req.Username)}).Warn("LocalUserLogin: Password matched but user lookup failed.")
 		}
 	} else {
-		log.WithFields(log.Fields{"username": req.Username}).Warn("LocalUserLogin: User login failed.")
+		log.WithFields(log.Fields{"username": usernameForLog(req.Username)}).Warn("LocalUserLogin: User login failed.")
 	}
+}
+
+func passwordCheckError(err error) error {
+	if errors.Is(err, ErrArgon2Busy) {
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	}
+
+	return connect.NewError(connect.CodeInternal, fmt.Errorf("checking password: %w", err))
 }
 
 func (api *oliveTinAPI) LocalUserLogin(ctx ctx.Context, req *connect.Request[apiv1.LocalUserLoginRequest]) (*connect.Response[apiv1.LocalUserLoginResponse], error) {
@@ -242,12 +250,14 @@ func (api *oliveTinAPI) LocalUserLogin(ctx ctx.Context, req *connect.Request[api
 		return connect.NewResponse(&apiv1.LocalUserLoginResponse{Success: false}), nil
 	}
 
+	if err := checkLoginUsernameLength(req.Msg.Username); err != nil {
+		log.WithFields(log.Fields{"username": usernameForLog(req.Msg.Username)}).Warn("LocalUserLogin: Username is too long.")
+		return nil, err
+	}
+
 	match, err := checkUserPassword(api.cfg, req.Msg.Username, req.Msg.Password)
 	if err != nil {
-		if errors.Is(err, ErrArgon2Busy) {
-			return nil, connect.NewError(connect.CodeResourceExhausted, err)
-		}
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("checking password: %w", err))
+		return nil, passwordCheckError(err)
 	}
 	response := connect.NewResponse(&apiv1.LocalUserLoginResponse{Success: match})
 	api.applyLocalLoginResult(req.Msg, response, match, api.cookieSecure(req.Header()))
@@ -1951,9 +1961,12 @@ func GetNewHandler(ex *executor.Executor) (string, http.Handler) {
 		},
 	)
 
-	return apiv1connect.NewOliveTinApiServiceHandler(
+	apiPath, handler := apiv1connect.NewOliveTinApiServiceHandler(
 		server,
 		jsonOpt,
+		connect.WithReadMaxBytes(MaxRequestBodyBytes),
 		connect.WithInterceptors(&loginRequiredInterceptor{api: server}),
 	)
+
+	return apiPath, limitRequestBody(handler)
 }
