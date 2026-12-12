@@ -70,10 +70,11 @@ func TestWriteFileAtomicGivesTempFileTheOriginalOwner(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(configPath, []byte("old: true\n"), 0o600))
 
-	wantUID, wantGID, ok := fileOwnerOf(configPath)
-	if !ok {
+	wantUID, wantGID, err := fileOwnerOf(configPath)
+	if errors.Is(err, errOwnershipUnsupported) {
 		t.Skip("file ownership is not available on this platform")
 	}
+	require.NoError(t, err)
 
 	var gotUID, gotGID int
 	called := false
@@ -95,13 +96,47 @@ func TestWriteFileAtomicKeepsConfigWhenOwnerCannotBeKept(t *testing.T) {
 	configPath := filepath.Join(dir, "config.yaml")
 	require.NoError(t, os.WriteFile(configPath, []byte("old: true\n"), 0o600))
 
-	if _, _, ok := fileOwnerOf(configPath); !ok {
+	if _, _, err := fileOwnerOf(configPath); errors.Is(err, errOwnershipUnsupported) {
 		t.Skip("file ownership is not available on this platform")
 	}
 
 	stubChown(t, func(*os.File, int, int) error { return errors.New("operation not permitted") })
 
 	require.Error(t, writeFileAtomic(configPath, []byte("new: true\n")))
+	assertConfigUnchanged(t, dir, configPath)
+}
+
+func TestWriteFileAtomicKeepsConfigWhenOwnerCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte("old: true\n"), 0o600))
+
+	if _, _, err := fileOwnerOf(configPath); errors.Is(err, errOwnershipUnsupported) {
+		t.Skip("file ownership is not available on this platform")
+	}
+
+	stubLookupOwner(t, func(string) (int, int, error) { return 0, 0, errors.New("stat failed") })
+	stubChown(t, func(*os.File, int, int) error {
+		t.Error("the temporary file must not be given an owner when the lookup failed")
+		return nil
+	})
+
+	require.Error(t, writeFileAtomic(configPath, []byte("new: true\n")))
+	assertConfigUnchanged(t, dir, configPath)
+}
+
+func TestKeepOwnerSkipsPlatformsWithoutOwnership(t *testing.T) {
+	stubLookupOwner(t, func(string) (int, int, error) { return 0, 0, errOwnershipUnsupported })
+	stubChown(t, func(*os.File, int, int) error {
+		t.Error("chown must not be called when the platform has no file ownership")
+		return nil
+	})
+
+	assert.NoError(t, keepOwner(nil, "config.yaml"))
+}
+
+func assertConfigUnchanged(t *testing.T, dir, configPath string) {
+	t.Helper()
 
 	data, err := os.ReadFile(configPath)
 	require.NoError(t, err)
@@ -110,6 +145,13 @@ func TestWriteFileAtomicKeepsConfigWhenOwnerCannotBeKept(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1, "no temporary file may be left behind")
+}
+
+func stubLookupOwner(t *testing.T, fn func(string) (int, int, error)) {
+	t.Helper()
+	orig := lookupOwner
+	lookupOwner = fn
+	t.Cleanup(func() { lookupOwner = orig })
 }
 
 func stubChown(t *testing.T, fn func(*os.File, int, int) error) {
