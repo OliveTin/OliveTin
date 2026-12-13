@@ -182,14 +182,17 @@ func (e *Executor) groupsHaveCapacityForActive(req *ExecutionRequest) bool {
 	return true
 }
 
-func (e *Executor) groupsHaveCapacityForQueued(req *ExecutionRequest) bool {
+// groupBlockingQueued returns the first of the request's groups that has no
+// room for it to leave the queue, or "" when they all have room. The request
+// is not active while it is queued, so a group is full at maxConcurrent.
+func (e *Executor) groupBlockingQueued(req *ExecutionRequest) string {
 	for _, limit := range actionGroupLimits(req) {
 		if e.countActiveInGroup(limit.name) >= limit.maxConcurrent {
-			return false
+			return limit.name
 		}
 	}
 
-	return true
+	return ""
 }
 
 func firstFullGroupNameLocked(e *Executor, req *ExecutionRequest) string {
@@ -220,8 +223,7 @@ func (e *Executor) queueRequest(req *ExecutionRequest, wg *sync.WaitGroup) bool 
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
 		waitingForGroup = firstFullGroupNameLocked(e, req)
 		entry.Queued = true
-		entry.QueuedForGroup = waitingForGroup
-		entry.Output = fmt.Sprintf("Queued waiting for action group %q", waitingForGroup)
+		setQueuedForGroup(entry, waitingForGroup)
 	})
 
 	e.groupQueue = append(e.groupQueue, &queuedExecution{req: req, wg: wg})
@@ -260,7 +262,7 @@ func (e *Executor) takeAdmittedLocked() *queuedExecution {
 	next := e.groupQueue[0]
 	next.removed = !e.refreshQueuedBinding(next.req)
 
-	if !next.removed && !e.groupsHaveCapacityForQueued(next.req) {
+	if !next.removed && !e.admitQueued(next.req) {
 		return nil
 	}
 
@@ -272,6 +274,28 @@ func (e *Executor) takeAdmittedLocked() *queuedExecution {
 	})
 
 	return next
+}
+
+// admitQueued reports whether the request's groups have room for it. When
+// they do not, the request is shown as waiting for the group that is full now,
+// which can differ from the group it was queued for once a reload has moved
+// its action to other groups.
+func (e *Executor) admitQueued(req *ExecutionRequest) bool {
+	groupName := e.groupBlockingQueued(req)
+	if groupName == "" {
+		return true
+	}
+
+	req.mutateLogEntry(func(entry *InternalLogEntry) {
+		setQueuedForGroup(entry, groupName)
+	})
+
+	return false
+}
+
+func setQueuedForGroup(entry *InternalLogEntry, groupName string) {
+	entry.QueuedForGroup = groupName
+	entry.Output = fmt.Sprintf("Queued waiting for action group %q", groupName)
 }
 
 func (e *Executor) runDequeuedExecution(queued *queuedExecution) {

@@ -57,17 +57,21 @@ func queueTargetBehindHold(t *testing.T, s *reloadAuthServer) string {
 
 	hold := s.ex.FindBindingByID("hold")
 	require.NotNil(t, hold)
-	s.ex.ExecRequest(&executor.ExecutionRequest{Binding: hold, Cfg: s.cfg, AuthenticatedUser: auth.UserFromSystem(s.cfg, "cron")})
-	time.Sleep(200 * time.Millisecond)
+	_, holdID := s.ex.ExecRequest(&executor.ExecutionRequest{Binding: hold, Cfg: s.cfg, AuthenticatedUser: auth.UserFromSystem(s.cfg, "cron")})
+	require.Eventually(t, func() bool {
+		entry, ok := s.ex.GetLog(holdID)
+		return ok && entry.Process != nil
+	}, 2*time.Second, 10*time.Millisecond, "hold must be running")
 
 	req := connect.NewRequest(&apiv1.StartActionRequest{BindingId: "target"})
 	req.Header().Set("Authorization", "Bearer bob-key")
 	resp, err := s.client.StartAction(context.Background(), req)
 	require.NoError(t, err)
 
-	entry, ok := s.ex.GetLog(resp.Msg.ExecutionTrackingId)
-	require.True(t, ok)
-	require.True(t, entry.Queued, "target must be queued behind hold")
+	require.Eventually(t, func() bool {
+		entry, ok := s.ex.GetLog(resp.Msg.ExecutionTrackingId)
+		return ok && entry.Queued
+	}, 2*time.Second, 10*time.Millisecond, "target must be queued behind hold")
 
 	return resp.Msg.ExecutionTrackingId
 }
@@ -124,25 +128,61 @@ func TestQueuedRunUsesCurrentAclsAfterReload(t *testing.T) {
 	assert.NotContains(t, entry.Output, "OLD-DEFINITION-RAN")
 }
 
-// The queued run is moved to group h by a reload, while "busy" fills h. It
-// must wait for h, not start as soon as g has room.
-func TestQueuedRunWaitsForItsCurrentGroupAfterReload(t *testing.T) {
-	withBusyGroup := strings.Replace(queuedRunConfig, "actions:\n", `  h:
+// busyGroupConfig adds group h, and an action "busy" in it that runs for the
+// given time, to queuedRunConfig.
+func busyGroupConfig(sleep string) string {
+	return strings.Replace(queuedRunConfig, "actions:\n", `  h:
     maxConcurrent: 1
     queueSize: 5
 actions:
   - title: Busy
     id: busy
-    shell: sleep 2
+    shell: sleep `+sleep+`
     groups: [h]
     acls: [sys]
 `, 1)
+}
+
+func moveTargetToGroupH(config string) string {
+	return strings.Replace(config, "echo OLD-DEFINITION-RAN\n    groups: [g]", "echo OLD-DEFINITION-RAN\n    groups: [h]", 1)
+}
+
+// When a reload moves a queued run to another full group, the queue shows the
+// group it now waits for.
+func TestQueuedRunShowsTheGroupItWaitsForAfterReload(t *testing.T) {
+	config := busyGroupConfig("3")
+	s := newReloadAuthServer(t, config)
+
+	busyWg, _ := s.ex.ExecRequest(&executor.ExecutionRequest{Binding: s.ex.FindBindingByID("busy"), Cfg: s.cfg, AuthenticatedUser: auth.UserFromSystem(s.cfg, "cron")})
+	t.Cleanup(busyWg.Wait)
+	trackingID := queueTargetBehindHold(t, s)
+	t.Cleanup(func() { waitForQueuedRun(t, s, trackingID) })
+
+	s.reload(t, moveTargetToGroupH(config))
+
+	// Once hold finishes, g has room but h is still full.
+	assert.Eventually(t, func() bool {
+		entry, ok := s.ex.GetLog(trackingID)
+		return ok && entry.QueuedForGroup == "h"
+	}, 2500*time.Millisecond, 20*time.Millisecond, "the queued run must show it waits for group h")
+
+	entry, ok := s.ex.GetLog(trackingID)
+	require.True(t, ok)
+	assert.True(t, entry.Queued)
+	assert.False(t, entry.ExecutionStarted, "busy must still fill group h")
+	assert.Equal(t, `Queued waiting for action group "h"`, entry.Output)
+}
+
+// The queued run is moved to group h by a reload, while "busy" fills h. It
+// must wait for h, not start as soon as g has room.
+func TestQueuedRunWaitsForItsCurrentGroupAfterReload(t *testing.T) {
+	withBusyGroup := busyGroupConfig("2")
 	s := newReloadAuthServer(t, withBusyGroup)
 
 	busyWg, busyID := s.ex.ExecRequest(&executor.ExecutionRequest{Binding: s.ex.FindBindingByID("busy"), Cfg: s.cfg, AuthenticatedUser: auth.UserFromSystem(s.cfg, "cron")})
 	trackingID := queueTargetBehindHold(t, s)
 
-	s.reload(t, strings.Replace(withBusyGroup, "echo OLD-DEFINITION-RAN\n    groups: [g]", "echo OLD-DEFINITION-RAN\n    groups: [h]", 1))
+	s.reload(t, moveTargetToGroupH(withBusyGroup))
 
 	entry := waitForQueuedRun(t, s, trackingID)
 	busyWg.Wait()
