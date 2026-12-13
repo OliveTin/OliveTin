@@ -7,16 +7,17 @@ import (
 )
 
 // CurrentBindingForLogEntry returns the binding a log entry belongs to, as it
-// is configured now. A log entry keeps the binding it ran with, and a log
-// loaded from disk carries whatever was saved in the file, so neither can be
-// trusted for permission checks after the config changes. It returns nil once
-// the action (or its entity) has been removed.
+// is configured now, looked up by the entry's binding ID each time. A log
+// entry keeps the binding it ran with, and a log loaded from disk carries
+// whatever was saved in the file, so neither can be trusted for permission
+// checks after the config changes. It returns nil while no action (or entity)
+// has that binding ID, and finds the binding again if a reload brings it back.
 func (e *Executor) CurrentBindingForLogEntry(entry *InternalLogEntry) *ActionBinding {
-	if entry == nil || entry.Binding == nil {
+	if entry == nil || entry.GetBindingId() == "" {
 		return nil
 	}
 
-	return e.currentBindingByID(entry.Binding.ID)
+	return e.currentBindingByID(entry.GetBindingId())
 }
 
 func (e *Executor) currentBindingByID(id string) *ActionBinding {

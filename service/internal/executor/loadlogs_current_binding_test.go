@@ -228,3 +228,44 @@ func TestSavedLogOfUnchangedActionWithoutIDStaysLinked(t *testing.T) {
 	assert.Equal(t, 7, entry.Binding.Action.Timeout, "linked to the reloaded action")
 	assert.True(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
 }
+
+// A log loaded while its action is not in the config is linked to the action
+// again when a reload brings back an action with the same ID, and is then
+// shown according to that action's current ACLs.
+func TestLoadedLogOfAbsentActionIsLinkedWhenTheActionReturns(t *testing.T) {
+	ex, cfg := loadedLogsExecutor(t)
+	writeSavedLog(t, cfg.SaveLogs.ResultsDirectory, "saved-back", &config.Action{ID: "back", Title: "Back", Shell: "echo back"})
+
+	ex.LoadLogsFromDisk()
+	entry, ok := ex.GetLog("saved-back")
+	require.True(t, ok)
+	require.False(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry), "no action has the ID yet")
+
+	reloadActions(ex, cfg, []*config.Action{{ID: "back", Title: "Back", Shell: "echo back", Acls: []string{"guest-logs"}}})
+	ex.LoadLogsFromDisk()
+
+	entry, ok = ex.GetLog("saved-back")
+	require.True(t, ok)
+	require.NotNil(t, ex.CurrentBindingForLogEntry(entry))
+	assert.True(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
+	assert.Len(t, ex.GetLogsByBindingId("back"), 1)
+
+	logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+	require.NoError(t, err)
+	assert.Len(t, logs, 1)
+}
+
+// While the action is back, the log follows its current ACLs, not those saved
+// with the log.
+func TestLoadedLogOfAbsentActionIsNotShownByItsSavedAcls(t *testing.T) {
+	ex, cfg := loadedLogsExecutor(t)
+	writeSavedLog(t, cfg.SaveLogs.ResultsDirectory, "saved-back", &config.Action{ID: "back", Title: "Back", Shell: "echo back", Acls: []string{"guest-logs"}})
+
+	ex.LoadLogsFromDisk()
+	reloadActions(ex, cfg, []*config.Action{{ID: "back", Title: "Back", Shell: "echo back"}})
+
+	entry, ok := ex.GetLog("saved-back")
+	require.True(t, ok)
+	require.NotNil(t, ex.CurrentBindingForLogEntry(entry))
+	assert.False(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
+}

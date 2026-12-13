@@ -119,10 +119,6 @@ func (api *oliveTinAPI) KillAction(ctx ctx.Context, req *connect.Request[apiv1.K
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s", req.Msg.ExecutionTrackingId))
 	}
 
-	if execReqLogEntry.Binding == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("log entry has no binding for tracking ID %s", req.Msg.ExecutionTrackingId))
-	}
-
 	action := api.currentActionForLogEntry(execReqLogEntry)
 
 	if action == nil {
@@ -394,11 +390,12 @@ func (api *oliveTinAPI) StartActionByGetAndWait(ctx ctx.Context, req *connect.Re
 }
 
 func calculateRateLimitExpires(api *oliveTinAPI, logEntry *executor.InternalLogEntry) string {
-	if logEntry.Binding == nil || logEntry.Binding.Action == nil {
+	binding := api.executor.CurrentBindingForLogEntry(logEntry)
+	if binding == nil {
 		return ""
 	}
 
-	expiryUnix := api.executor.GetTimeUntilAvailable(logEntry.Binding)
+	expiryUnix := api.executor.GetTimeUntilAvailable(binding)
 	if expiryUnix <= 0 {
 		return ""
 	}
@@ -477,7 +474,7 @@ func (api *oliveTinAPI) resolveExecutionStatusForView(msg *apiv1.ExecutionStatus
 	if ile == nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s or action ID %s", msg.ExecutionTrackingId, msg.ActionId))
 	}
-	if !isValidLogEntry(ile) || !api.isLogEntryAllowed(ile, user) {
+	if !api.isLogEntryAllowed(ile, user) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("permission denied to view this execution"))
 	}
 	return ile, nil
@@ -509,11 +506,12 @@ func dashboardNavigationTargetsToPb(targets []executor.DashboardNavigationTarget
 }
 
 func (api *oliveTinAPI) executionStatusBackToDashboards(ile *executor.InternalLogEntry) []*apiv1.DashboardNavigationTarget {
-	if ile == nil || ile.Binding == nil {
+	binding := api.executor.CurrentBindingForLogEntry(ile)
+	if binding == nil {
 		return nil
 	}
 
-	return dashboardNavigationTargetsToPb(ile.Binding.OnDashboards)
+	return dashboardNavigationTargetsToPb(binding.OnDashboards)
 }
 
 func (api *oliveTinAPI) ExecutionStatus(ctx ctx.Context, req *connect.Request[apiv1.ExecutionStatusRequest]) (*connect.Response[apiv1.ExecutionStatusResponse], error) {
@@ -728,11 +726,6 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	return connect.NewResponse(ret), nil
 }
 
-// isValidLogEntry checks if a log entry has all required fields populated.
-func isValidLogEntry(e *executor.InternalLogEntry) bool {
-	return e != nil && e.Binding != nil && e.Binding.Action != nil
-}
-
 // isLogEntryAllowed checks if a log entry is allowed to be viewed by the user,
 // against the action's current ACLs rather than those it ran with.
 func (api *oliveTinAPI) isLogEntryAllowed(e *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) bool {
@@ -761,7 +754,7 @@ func (api *oliveTinAPI) mayViewExecutionEvent(entry *executor.InternalLogEntry, 
 	if user == nil {
 		return false
 	}
-	return isValidLogEntry(entry) && api.isLogEntryAllowed(entry, user)
+	return api.isLogEntryAllowed(entry, user)
 }
 
 // buildEmptyPageResponse creates a response for an empty page.
@@ -817,9 +810,6 @@ func (api *oliveTinAPI) GetActionLogs(ctx ctx.Context, req *connect.Request[apiv
 func (api *oliveTinAPI) filterLogsByACL(entries []*executor.InternalLogEntry, user *authpublic.AuthenticatedUser) []*executor.InternalLogEntry {
 	filtered := make([]*executor.InternalLogEntry, 0, len(entries))
 	for _, e := range entries {
-		if !isValidLogEntry(e) {
-			continue
-		}
 		if api.isLogEntryAllowed(e, user) {
 			filtered = append(filtered, e)
 		}
@@ -1542,7 +1532,7 @@ func (api *oliveTinAPI) OnOutputChunk(content []byte, executionTrackingId string
 
 func (api *oliveTinAPI) getValidLogEntryForStreaming(executionTrackingId string) *executor.InternalLogEntry {
 	entry, ok := api.executor.GetLog(executionTrackingId)
-	if !ok || !isValidLogEntry(entry) {
+	if !ok {
 		return nil
 	}
 	return entry
@@ -1880,14 +1870,6 @@ func (api *oliveTinAPI) restartActionLogEntry(executionTrackingId string) (*exec
 	execReqLogEntry, found := api.executor.GetLog(executionTrackingId)
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s", executionTrackingId))
-	}
-
-	if execReqLogEntry.Binding == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("log entry has no binding for tracking ID %s", executionTrackingId))
-	}
-
-	if execReqLogEntry.Binding.Action == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action not found for tracking ID %s", executionTrackingId))
 	}
 
 	return execReqLogEntry, nil

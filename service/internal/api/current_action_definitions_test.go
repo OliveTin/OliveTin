@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +14,9 @@ import (
 
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	"github.com/OliveTin/OliveTin/internal/auth"
+	"github.com/OliveTin/OliveTin/internal/config"
 	"github.com/OliveTin/OliveTin/internal/executor"
+	yamlv3 "gopkg.in/yaml.v3"
 )
 
 const queuedRunConfig = `
@@ -299,4 +303,54 @@ func TestKillUsesCurrentActionAclsAfterReload(t *testing.T) {
 	entry, ok := s.ex.GetLog(trackingID)
 	require.True(t, ok)
 	assert.False(t, entry.ExecutionFinished, "the run must not have been killed")
+}
+
+// loadSavedSecretLog loads a saved log of the "secret" action, as an earlier
+// run would have written it.
+func loadSavedSecretLog(t *testing.T, s *reloadAuthServer, trackingID string) {
+	t.Helper()
+
+	action := &config.Action{ID: "secret", Title: "Secret", Shell: "echo SECRET-LOG-OUTPUT"}
+	entry := &executor.InternalLogEntry{
+		Binding:             &executor.ActionBinding{ID: "secret", Action: action},
+		ExecutionTrackingID: trackingID,
+		ActionTitle:         "Secret",
+		ActionConfigTitle:   "Secret",
+		Output:              "SECRET-LOG-OUTPUT",
+		DatetimeStarted:     time.Now(),
+		DatetimeFinished:    time.Now(),
+		ExecutionStarted:    true,
+		ExecutionFinished:   true,
+	}
+
+	data, err := yamlv3.Marshal(entry)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Secret."+trackingID+".yaml"), data, 0o600))
+	s.cfg.SaveLogs.ResultsDirectory = dir
+	s.ex.LoadLogsFromDisk()
+}
+
+// A saved log loaded while its action is not in the config is shown again,
+// by the action's current ACLs, once a reload brings the action back.
+func TestSavedLogOfAbsentActionIsShownWhenTheActionReturns(t *testing.T) {
+	withoutSecret := strings.Replace(logAclConfig, "  - title: Secret\n    id: secret\n    shell: echo SECRET-LOG-OUTPUT\n    acls: [users]\n", "", 1)
+	s := newReloadAuthServer(t, withoutSecret)
+	loadSavedSecretLog(t, s, "saved-secret")
+	requireLogsHiddenFromBob(t, s, "saved-secret")
+
+	s.reload(t, logAclConfig)
+
+	status, err := s.client.ExecutionStatus(context.Background(), asBob(&apiv1.ExecutionStatusRequest{ExecutionTrackingId: "saved-secret"}))
+	require.NoError(t, err)
+	assert.Equal(t, "SECRET-LOG-OUTPUT", status.Msg.LogEntry.Output)
+
+	logs, err := s.client.GetLogs(context.Background(), asBob(&apiv1.GetLogsRequest{}))
+	require.NoError(t, err)
+	assert.Len(t, logs.Msg.Logs, 1)
+
+	actionLogs, err := s.client.GetActionLogs(context.Background(), asBob(&apiv1.GetActionLogsRequest{ActionId: "secret"}))
+	require.NoError(t, err)
+	assert.Len(t, actionLogs.Msg.Logs, 1)
 }

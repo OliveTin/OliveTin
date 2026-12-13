@@ -150,6 +150,7 @@ type InternalLogEntry struct {
 	Process             *os.Process
 	Arguments           map[string]string
 	ExecutionTrackingID string
+	BindingID           string
 	Justification       string
 	QueuedForGroup      string
 	ActionIcon          string
@@ -192,13 +193,24 @@ func cloneInternalLogEntry(entry *InternalLogEntry) *InternalLogEntry {
 	return &cloned
 }
 
-// .Binding can be nil, so we need to handle that.
+// GetBindingId returns the ID of the binding the entry ran with. Binding can
+// be nil, for a log loaded while its action was not in the config, so the ID
+// is also kept in BindingID; an entry made without one (in tests) falls back
+// to Binding.
 func (e *InternalLogEntry) GetBindingId() string {
-	if e.Binding == nil {
+	if e.BindingID != "" {
+		return e.BindingID
+	}
+
+	return bindingIDOf(e.Binding)
+}
+
+func bindingIDOf(binding *ActionBinding) string {
+	if binding == nil {
 		return ""
 	}
 
-	return e.Binding.ID
+	return binding.ID
 }
 
 type executorStepFunc func(*ExecutionRequest) bool
@@ -614,6 +626,7 @@ func (e *Executor) initializeExecRequest(req *ExecutionRequest) {
 	req.executor = e
 	req.logEntry = &InternalLogEntry{
 		Binding:             req.Binding,
+		BindingID:           bindingIDOf(req.Binding),
 		DatetimeStarted:     time.Now(),
 		ExecutionTrackingID: req.TrackingID,
 		Output:              "",
