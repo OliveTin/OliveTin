@@ -57,6 +57,15 @@ This affects you if one user keeps more than 4 browser tabs or devices open on O
 
 When `authRequireGuestsToLogin` is `true`, the `defaultPolicy` no longer applies to visitors who are not logged in. The login page no longer shows the OliveTin version number or the number of config issues. They are shown again after logging in, if the user's policy allows it. No action is needed. See xref:security/example_login_required.adoc[Login required].
 
+[#unset-env-security-settings]
+=== Security settings that use an unset environment variable now turn the feature off
+
+A setting written as `${{ VAR }}` used to become an empty string when `VAR` was not set, with only a warning. For some settings that made OliveTin less safe: an empty `authJwtAud` skipped the JWT audience check, an empty `authRequireGuestsToLogin` let guests in, and `"${{ HOST }}:1337"` listened on every interface. Now, for these settings, OliveTin turns the feature off, logs an error, and shows an `env_unset` error on the Diagnostics page. If `listenAddressSingleHTTPFrontend` uses an unset variable, OliveTin refuses to start.
+
+Also, `authJwtHmacSecret`, `authJwtAud`, OAuth2 `clientSecret` and webhook `secret` no longer accept text containing `{{`. `{{ .Env.VAR }}` is not expanded in these settings, so the template text used to become the secret. That feature is now turned off, with a `secret_template_text` error.
+
+This affects you if one of these settings uses an environment variable that is not set, or uses `{{ .Env.VAR }}`. Set the variable, use `${{ VAR }}` instead of `{{ .Env.VAR }}`, and check the Diagnostics page after upgrading. See xref:advanced_configuration/config_envs.adoc#unset-security-settings[Unset variables in security settings].
+
 [#release-3000-24-1]
 == 3000.24.1
 

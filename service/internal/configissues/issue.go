@@ -11,6 +11,7 @@ const (
 	CodeChecklistNoChoices     = "checklist_no_choices"
 	CodeEntityArgumentChoices  = "entity_argument_choices"
 	CodeEnvUnset               = "env_unset"
+	CodeSecretTemplateText     = "secret_template_text"
 	CodeIncludeMissing         = "include_missing"
 	CodeIncludeParse           = "include_parse"
 	CodeConfigDecode           = "config_decode"

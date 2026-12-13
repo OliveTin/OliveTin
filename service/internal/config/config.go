@@ -268,6 +268,7 @@ type Config struct {
 	UseSingleHTTPFrontend              bool                 `koanf:"useSingleHTTPFrontend"`
 	ThemeCacheDisabled                 bool                 `koanf:"themeCacheDisabled"`
 	Features                           FeaturesConfig       `koanf:"features"`
+	frontendListenerRefused            bool
 }
 
 type AuthLocalUsersConfig struct {
