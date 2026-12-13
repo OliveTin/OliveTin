@@ -289,3 +289,31 @@ func hasCode(issues []configissues.Issue, code string) bool {
 	}
 	return false
 }
+
+func TestRebuildReportsArgumentNamesThatOverrideEnvironment(t *testing.T) {
+	configissues.BeginConfigLoad()
+	cfg := config.DefaultConfig()
+	cfg.Actions = []*config.Action{
+		{
+			Title: "Env collision",
+			ID:    "env_collision",
+			Shell: "echo hi",
+			Arguments: []config.ActionArgument{
+				{Name: "path", Type: "ascii"},
+				{Name: "Ld_Preload", Type: "ascii"},
+				{Name: "pathname", Type: "ascii"},
+			},
+		},
+	}
+
+	configcheck.Rebuild(cfg)
+
+	var names []string
+	for _, issue := range configissues.List() {
+		if issue.Code == configissues.CodeArgNameReservedEnv {
+			assert.Equal(t, configissues.SeverityError, issue.Severity)
+			names = append(names, issue.ArgumentName)
+		}
+	}
+	assert.ElementsMatch(t, []string{"path", "Ld_Preload"}, names)
+}

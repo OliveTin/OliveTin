@@ -5,6 +5,8 @@ Displays are a way of displaying text, values, variables and similar on a dashbo
 
 They are rendered as just a simple box, that shown alongside actions. You can add arbitary HTML to a display, which makes it useful for showing links, etc.
 
+Entity values used in a display title are HTML-escaped, so they show as text. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
+
 image::dashboard-display.png[]
 
 [source,yaml]

@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -67,7 +68,7 @@ func TestLoadedLogsUseCurrentActionNotSavedOne(t *testing.T) {
 	assert.Same(t, ex.FindBindingByID("secret").Action, entry.Binding.Action)
 	assert.Empty(t, entry.Binding.Action.Acls)
 
-	logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+	logs, _, err := ex.GetLogTrackingIdsACL(context.Background(), cfg, auth.UserGuest(cfg), 0, 100, "", "")
 	require.NoError(t, err)
 	assert.Empty(t, logs, "the saved ACLs must not grant access to the log")
 }
@@ -82,7 +83,7 @@ func TestLoadedLogsOfRemovedActionHaveNoBinding(t *testing.T) {
 	require.True(t, ok)
 	assert.Nil(t, entry.Binding)
 
-	logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+	logs, _, err := ex.GetLogTrackingIdsACL(context.Background(), cfg, auth.UserGuest(cfg), 0, 100, "", "")
 	require.NoError(t, err)
 	assert.Empty(t, logs)
 }
@@ -100,7 +101,7 @@ func TestLoadedLogIsNotLinkedToAnotherActionWithTheSameTitle(t *testing.T) {
 	require.True(t, ok)
 	assert.Nil(t, entry.Binding, "a log is only linked to the action with the same ID")
 
-	logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+	logs, _, err := ex.GetLogTrackingIdsACL(context.Background(), cfg, auth.UserGuest(cfg), 0, 100, "", "")
 	require.NoError(t, err)
 	assert.Empty(t, logs)
 }
@@ -207,7 +208,7 @@ func TestReplacedActionWithoutIDDoesNotTakeOverSavedLogs(t *testing.T) {
 			require.True(t, ok)
 			assert.Nil(t, entry.Binding, "the saved log must not be linked to the replacement")
 
-			logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+			logs, _, err := ex.GetLogTrackingIdsACL(context.Background(), cfg, auth.UserGuest(cfg), 0, 100, "", "")
 			require.NoError(t, err)
 			assert.Empty(t, logs)
 		})
@@ -250,7 +251,7 @@ func TestLoadedLogOfAbsentActionIsLinkedWhenTheActionReturns(t *testing.T) {
 	assert.True(t, ex.IsLogEntryAllowed(cfg, auth.UserGuest(cfg), entry))
 	assert.Len(t, ex.GetLogsByBindingId("back"), 1)
 
-	logs, _, err := ex.GetLogTrackingIdsACL(cfg, auth.UserGuest(cfg), 0, 100, "", "")
+	logs, _, err := ex.GetLogTrackingIdsACL(context.Background(), cfg, auth.UserGuest(cfg), 0, 100, "", "")
 	require.NoError(t, err)
 	assert.Len(t, logs, 1)
 }

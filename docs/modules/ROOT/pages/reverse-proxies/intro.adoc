@@ -21,9 +21,12 @@ DNS Name based virtual hosts (eg: olivetin.example.com ) are easier to setup and
 
 If you look at OliveTin startup logs, you will see OliveTin starting services on several ports. For most users, even under reverse proxy configurations, just proxying port 1337 should be all that is needed. To better understand why OliveTin uses several internal ports by default, see xref:reference/network-ports.adoc[network-ports].
 
+[#handling-websockets]
 === Handling websockets
 
 OliveTin versions after 2023-08 use websockets instead of polling for updates. Ensure your proxy re-passes the `Connection: Upgrade` and `Upgrade: websocket` headers for the websocket path. In OliveTin 3k the websocket endpoint is `api/olivetin.api.v1.OliveTinApiService/EventStream`; when proxying the whole site (e.g. `ProxyPass /` or `location /`), that path is covered automatically.
+
+OliveTin accepts at most 16 websocket connections at a time. Each logged-in user can have up to 4 of them, and guests (visitors who are not logged in) up to 8 per IP address. OliveTin sees the address of the reverse proxy, not of the browser, so all guests behind a reverse proxy share those 8 connections.
 
 Many reverse proxies use short default timeouts and will close long-lived websocket connections, causing disconnects (OliveTin will reconnect automatically). To avoid this, increase the websocket or proxy timeout in your reverse proxy—see the individual proxy pages (e.g. xref:reverse-proxies/apache.adoc[Apache]) and xref:troubleshooting/err-websocket-connection.adoc[Error Connecting to WebSocket] for details.
 

@@ -440,3 +440,16 @@ func TestGeneratedActionIDDoesNotTakeAConfiguredID(t *testing.T) {
 	assert.Equal(t, taken, c.Actions[1].ID, "a configured id is kept")
 	assert.NotEqual(t, c.Actions[0].ID, c.Actions[1].ID)
 }
+
+func TestSanitizeLogOutputMaxBytes(t *testing.T) {
+	cfg := DefaultConfig()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 0
+	cfg.Sanitize()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 4096
+	cfg.Sanitize()
+	assert.Equal(t, 4096, cfg.LogOutputMaxBytes)
+}
