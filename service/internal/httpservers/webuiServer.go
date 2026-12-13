@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
 
@@ -21,10 +22,9 @@ type webUIServer struct {
 	webuiDir string
 }
 
-var (
-	customThemeCss     []byte
-	customThemeCssRead = false
-)
+// customThemeCss caches the theme CSS. It is nil until the theme has been
+// read once. /theme.css is requested concurrently, so it is an atomic pointer.
+var customThemeCss atomic.Pointer[[]byte]
 
 func NewWebUIServer(cfg *config.Config) *webUIServer {
 	s := &webUIServer{
@@ -106,7 +106,7 @@ func (s *webUIServer) setupCustomWebuiDir() {
 }
 
 func shouldReloadThemeCss() bool {
-	return !customThemeCssRead
+	return customThemeCss.Load() == nil
 }
 
 // Files under custom-webui come from themes and other content that operators
@@ -159,13 +159,13 @@ func (s *webUIServer) loadThemeCss() []byte {
 
 func (s *webUIServer) generateThemeCss(w http.ResponseWriter, r *http.Request) {
 	if shouldReloadThemeCss() || s.cfg.ThemeCacheDisabled {
-		customThemeCssRead = true
-		customThemeCss = s.loadThemeCss()
+		css := s.loadThemeCss()
+		customThemeCss.Store(&css)
 	}
 
 	w.Header().Add("Content-Type", "text/css")
 	w.Header().Set("Cache-Control", webuiCacheControl)
-	_, err := w.Write(customThemeCss)
+	_, err := w.Write(*customThemeCss.Load())
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err,
