@@ -9,13 +9,13 @@
     />
     <!-- eslint-disable vue/no-v-html -- intentional: action icons may use HTML / custom-webui <img> -->
     <span
-      v-else-if="decodedTextGlyphIsHtml"
-      v-html="decodedTextGlyph"
+      v-else-if="textGlyph.isHtml"
+      v-html="textGlyph.content"
     />
     <!-- eslint-enable vue/no-v-html -->
     <span
       v-else
-      v-text="decodedTextGlyph"
+      v-text="textGlyph.content"
     />
   </span>
 </template>
@@ -24,7 +24,7 @@
 import { computed } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { CommandLineIcon } from '@hugeicons/core-free-icons'
-import { decodeHtmlEntities, glyphLooksLikeHtml } from './actionIconGlyphHelpers.mjs'
+import { resolveTextGlyph } from './actionIconGlyphHelpers.mjs'
 
 const hugeiconsPrefix = 'hugeicons:'
 
@@ -56,15 +56,13 @@ const hugeiconsModel = computed(() => {
   return iconModel ?? CommandLineIcon
 })
 
-const decodedTextGlyph = computed(() => {
+const textGlyph = computed(() => {
   if (hugeiconsModel.value) {
-    return ''
+    return { isHtml: false, content: '' }
   }
 
-  return decodeHtmlEntities(props.glyph)
+  return resolveTextGlyph(props.glyph)
 })
-
-const decodedTextGlyphIsHtml = computed(() => glyphLooksLikeHtml(decodedTextGlyph.value))
 </script>
 
 <style scoped>

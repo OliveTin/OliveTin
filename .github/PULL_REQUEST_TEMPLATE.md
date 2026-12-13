@@ -25,4 +25,9 @@ Please put a X in the boxes as evidence of reading through the checklist.
 - [ ] `make -wC frontend codestyle` runs without any issues.
 - [ ] `make -w frontend-unittests` runs without any issues.
 - [ ] `make -w it` runs without any issues.
+- [ ] If this change touches authentication, authorisation, command execution, templates, config loading, file access or unauthenticated code, I followed [SECURE_CODING.md](https://github.com/OliveTin/OliveTin/blob/main/SECURE_CODING.md).
+- [ ] If this is a security fix or hardening, I added a test that fails without the change, and listed the variants I checked below.
 - [ ] I understand and accept the [AGPL-3.0 license](LICENSE) and [code of conduct](CODE_OF_CONDUCT.md), and my contributions fall under these.
+
+# Variants checked
+For security fixes and hardening only: list each place the same rule applies (other entry points, outputs, credential types, and behaviour after reload, logout or removal), and whether it was affected, fixed in this PR, or already safe. Delete this section otherwise.

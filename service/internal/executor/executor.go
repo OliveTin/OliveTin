@@ -136,7 +136,7 @@ func (e *Executor) SnapshotLog(trackingID string) (LogEntrySnapshot, bool) {
 		ExecutionStarted:  entry.ExecutionStarted,
 		ExecutionFinished: entry.ExecutionFinished,
 		ExitCode:          entry.ExitCode,
-		Output:            entry.Output,
+		Output:            entry.currentOutput(),
 	}, true
 }
 
@@ -144,10 +144,16 @@ func (e *Executor) SnapshotLog(trackingID string) (LogEntrySnapshot, bool) {
 // state of execution (even if the command is not executed). It's designed to be
 // easily serializable.
 type InternalLogEntry struct {
-	DatetimeStarted     time.Time
-	DatetimeFinished    time.Time
-	Binding             *ActionBinding
-	Process             *os.Process
+	DatetimeStarted  time.Time
+	DatetimeFinished time.Time
+	Binding          *ActionBinding
+	Process          *os.Process
+
+	// liveOutput is set while the command runs. Output is read from it on
+	// demand, so each chunk the command writes does not have to be copied
+	// into Output.
+	liveOutput *OutputStreamer
+
 	Arguments           map[string]string
 	ExecutionTrackingID string
 	Justification       string
@@ -168,6 +174,15 @@ type InternalLogEntry struct {
 	TimedOut            bool
 }
 
+// currentOutput returns the output so far, including a running command's
+// output. The caller must hold logmutex.
+func (e *InternalLogEntry) currentOutput() string {
+	if e.liveOutput != nil {
+		return e.liveOutput.String()
+	}
+	return e.Output
+}
+
 func cloneActionBinding(binding *ActionBinding) *ActionBinding {
 	if binding == nil {
 		return nil
@@ -185,6 +200,8 @@ func cloneInternalLogEntry(entry *InternalLogEntry) *InternalLogEntry {
 	}
 
 	cloned := *entry
+	cloned.Output = entry.currentOutput()
+	cloned.liveOutput = nil
 	cloned.Arguments = maps.Clone(entry.Arguments)
 	cloned.Tags = slices.Clone(entry.Tags)
 	cloned.Binding = cloneActionBinding(entry.Binding)
@@ -419,8 +436,9 @@ func paginateFilteredLogs(filtered []*InternalLogEntry, startOffset int64, pageC
 // GetLogTrackingIdsACL returns logs filtered by ACL visibility for the user and
 // paginated correctly based on the filtered set.
 // dateFilter is optional and should be in YYYY-MM-DD format. If empty, no date filtering is applied.
-// expressionFilter is an optional filter expression applied after ACL checks.
-func (e *Executor) GetLogTrackingIdsACL(cfg *config.Config, user *authpublic.AuthenticatedUser, startOffset int64, pageCount int64, dateFilter string, expressionFilter string) ([]*InternalLogEntry, *PagingResult, error) {
+// expressionFilter is an optional filter expression applied after ACL checks;
+// evaluating it stops when ctx is done or the filter has searched too much output.
+func (e *Executor) GetLogTrackingIdsACL(ctx context.Context, cfg *config.Config, user *authpublic.AuthenticatedUser, startOffset int64, pageCount int64, dateFilter string, expressionFilter string) ([]*InternalLogEntry, *PagingResult, error) {
 	filtered := e.filterLogsByACL(cfg, user, dateFilter)
 
 	program, err := logfilter.Compile(expressionFilter)
@@ -428,7 +446,7 @@ func (e *Executor) GetLogTrackingIdsACL(cfg *config.Config, user *authpublic.Aut
 		return nil, nil, err
 	}
 
-	filtered, err = applyLogFilter(filtered, program)
+	filtered, err = applyLogFilter(ctx, filtered, program)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -877,7 +895,7 @@ func stepACLCheck(req *ExecutionRequest) bool {
 }
 
 func stepParseArgs(req *ExecutionRequest) bool {
-	if !prepareArgumentsForExecution(req) {
+	if !prepareAndCheckArgumentsForExecution(req) {
 		return false
 	}
 
@@ -887,6 +905,18 @@ func stepParseArgs(req *ExecutionRequest) bool {
 	}
 
 	return ok
+}
+
+func prepareAndCheckArgumentsForExecution(req *ExecutionRequest) bool {
+	if !prepareArgumentsForExecution(req) {
+		return false
+	}
+
+	if err := checkArgumentEnvironmentNames(req.Binding.Action); err != nil {
+		return fail(req, err)
+	}
+
+	return true
 }
 
 func prepareArgumentsForExecution(req *ExecutionRequest) bool {
@@ -1077,13 +1107,19 @@ func stepRequestActionPopulateLogEntry(req *ExecutionRequest) {
 		entry.Binding = req.Binding
 		entry.ActionConfigTitle = req.Binding.Action.Title
 		entry.ActionTitle = tpl.ParseTemplateOfActionBeforeExec(req.Binding.Action.Title, req.Binding.Entity)
-		entry.ActionIcon = tpl.ParseTemplateOfActionBeforeExec(req.Binding.Action.Icon, req.Binding.Entity)
+		entry.ActionIcon = tpl.ParseTemplateForHTML(req.Binding.Action.Icon, req.Binding.Entity, requestAllowsHtml(req))
 		entry.Tags = req.Tags
 		entry.Justification = ResolveJustification(req)
 		if req.Binding.Entity != nil {
 			entry.EntityPrefix = req.Binding.Entity.UniqueKey
 		}
 	})
+}
+
+// requestAllowsHtml reports whether entity values may be put into HTML
+// unescaped (config insecureAllowHtml). Without a config, it escapes.
+func requestAllowsHtml(req *ExecutionRequest) bool {
+	return req.Cfg != nil && req.Cfg.InsecureAllowHtml
 }
 
 func stepRequestActionRegisterLog(req *ExecutionRequest) {
@@ -1146,53 +1182,15 @@ func appendErrorToStderr(req *ExecutionRequest, err error) {
 	})
 }
 
-type OutputStreamer struct {
-	Req    *ExecutionRequest
-	output bytes.Buffer
-	mu     sync.Mutex
-}
-
-func (ost *OutputStreamer) Write(o []byte) (n int, err error) {
-	for _, listener := range ost.Req.executor.copyListeners() {
-		listener.OnOutputChunk(o, ost.Req.TrackingID)
-	}
-
-	ost.mu.Lock()
-	n, err = ost.output.Write(o)
-	outputSoFar := ""
-	if err == nil {
-		outputSoFar = ost.output.String()
-	}
-	ost.mu.Unlock()
-
-	if err != nil {
-		return n, err
-	}
-
-	// Keep the log entry's Output in sync while the command is still running so
-	// ExecutionStatus / mid-run result views can show output produced so far.
-	ost.Req.mutateLogEntry(func(entry *InternalLogEntry) {
-		entry.Output = outputSoFar
-	})
-
-	return n, nil
-}
-
-func (ost *OutputStreamer) String() string {
-	ost.mu.Lock()
-	defer ost.mu.Unlock()
-
-	return ost.output.String()
-}
-
 func buildEnv(args map[string]string) []string {
 	ret := append(os.Environ(), "OLIVETIN=1")
 
 	for k, v := range args {
-		varName := fmt.Sprintf("%v", strings.TrimSpace(strings.ToUpper(k)))
+		varName := config.ArgumentEnvironmentName(k)
 
 		// Skip arguments that might not have a name (eg, confirmation), as this causes weird bugs on Windows.
-		if varName == "" {
+		// Never let an argument replace PATH, LD_PRELOAD and similar variables.
+		if varName == "" || config.IsReservedEnvironmentArgumentName(k) {
 			continue
 		}
 
@@ -1232,6 +1230,7 @@ func stepExec(req *ExecutionRequest) bool {
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
 		entry.ExitCode = int32(commandExitCode(cmd))
 		entry.Output = finalOutput
+		entry.liveOutput = nil
 	})
 
 	appendErrorToStderr(req, runerr)
@@ -1269,6 +1268,7 @@ func prepareCommand(cmd *exec.Cmd, streamer *OutputStreamer, req *ExecutionReque
 
 	started := false
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
+		entry.liveOutput = streamer
 		if entry.ExecutionStarted {
 			return
 		}

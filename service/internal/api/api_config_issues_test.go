@@ -11,6 +11,8 @@ import (
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	"github.com/OliveTin/OliveTin/internal/configissues"
+	"github.com/OliveTin/OliveTin/internal/executor"
+	"github.com/OliveTin/OliveTin/internal/installationinfo"
 )
 
 func TestGetDiagnosticsReturnsConfigIssues(t *testing.T) {
@@ -194,4 +196,36 @@ func TestConfigIssuesHideRuntimeWatcherFailuresWithoutViewPermission(t *testing.
 		}
 	}
 	assert.True(t, foundWatcher, "admin must see action-scoped watcher_path issues")
+}
+
+func TestInitHidesVersionAndIssuesFromGuestWhoMustLogIn(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.AuthRequireGuestsToLogin = true
+	cfg.Actions = append(cfg.Actions, &config.Action{
+		Title: "Broken default",
+		Shell: "echo {{ n }}",
+		Arguments: []config.ActionArgument{
+			{Name: "n", Type: "int", Default: "notanint"},
+		},
+	})
+
+	oldVersion := installationinfo.Build.Version
+	installationinfo.Build.Version = "9.9.9-test"
+	defer func() { installationinfo.Build.Version = oldVersion }()
+
+	ex := executor.DefaultExecutor(cfg)
+	ex.RebuildActionMap()
+	ts, client := getNewTestServerAndClientWithExecutor(cfg, ex)
+	defer ts.Close()
+
+	res, err := client.Init(context.Background(), connect.NewRequest(&apiv1.InitRequest{}))
+	require.NoError(t, err)
+	require.True(t, res.Msg.LoginRequired)
+	assert.Empty(t, res.Msg.CurrentVersion)
+	assert.Empty(t, res.Msg.AvailableVersion)
+	assert.False(t, res.Msg.ShowNewVersions)
+	assert.Equal(t, int32(0), res.Msg.ConfigIssueCount)
+	assert.False(t, res.Msg.ShowDiagnostics)
+	assert.False(t, res.Msg.ShowLogList)
+	assert.False(t, res.Msg.EffectivePolicy.ShowVersionNumber)
 }

@@ -20,6 +20,7 @@ func (cfg *Config) Sanitize() {
 	cfg.sanitizeAuthRequireGuestsToLogin()
 	cfg.sanitizeLogHistoryPageSize()
 	cfg.sanitizeLogHistoryLimit()
+	cfg.sanitizeLogOutputMaxBytes()
 	cfg.sanitizeLocalUsers()
 	cfg.sanitizeSecurityHeaders()
 	cfg.sanitizeOnClickDefaults()
@@ -364,6 +365,13 @@ func (cfg *Config) sanitizeLogHistoryLimit() {
 	if cfg.LogHistoryLimit < MinimumLogHistoryLimit {
 		log.Warnf("logHistoryLimit %d is too low, setting it to %d", cfg.LogHistoryLimit, MinimumLogHistoryLimit)
 		cfg.LogHistoryLimit = MinimumLogHistoryLimit
+	}
+}
+
+func (cfg *Config) sanitizeLogOutputMaxBytes() {
+	if cfg.LogOutputMaxBytes <= 0 {
+		log.Warnf("logOutputMaxBytes %d is not valid, setting it to %d", cfg.LogOutputMaxBytes, DefaultLogOutputMaxBytes)
+		cfg.LogOutputMaxBytes = DefaultLogOutputMaxBytes
 	}
 }
 

@@ -108,6 +108,7 @@ When `config.yaml` changes while OliveTin is running, OliveTin loads it again fr
 | `security.contentSecurityPolicy` | CSP header value when `security.headerContentSecurityPolicy` is enabled. If empty, a built-in default is used. | (built-in default) | Live reloadable | xref:security/content_security_policy.adoc[Content Security Policy headers]
 | `security.headerXFrameOptions` | Whether to send an `X-Frame-Options` header from the single HTTP frontend. | `true` | Live reloadable | xref:security/embedding_iframe.adoc[Embedding OliveTin in an iframe]
 | `security.xFrameOptions` | `X-Frame-Options` header value when `security.headerXFrameOptions` is enabled. | `DENY` | Live reloadable | xref:security/embedding_iframe.adoc[Embedding OliveTin in an iframe]
+| `insecureAllowHtml` | Put entity field values into display titles and action icons without HTML-escaping them, so HTML in entity files is rendered. Only set this if you trust every entity file completely. | `false` | Live reloadable | xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML]
 |===
 
 == Networking Configuration
@@ -130,6 +131,7 @@ When `config.yaml` changes while OliveTin is running, OliveTin loads it again fr
 
 | `logLevel` | The log level to use. `INFO`, `DEBUG`, `WARN`, `TRACE` | `INFO` | Requires Restart | xref:advanced_configuration/logs.adoc[Logging]
 | `logHistoryLimit` | The maximum number of execution logs kept in memory. The oldest finished logs are removed first. Minimum `100`. | `2000` | Requires Restart | xref:logs/saving.adoc#log-history-limit[Saving logs]
+| `logOutputMaxBytes` | The most output kept for each execution, in bytes. Older output is dropped and only the most recent output is kept. | `1048576` (1 MiB) | Live Reloadable | xref:logs/saving.adoc#log-output-max-bytes[Saving logs]
 | `logDebugOptions` | Enable various debug logs. | `-` | Requires Restart | xref:troubleshooting/advanced.adoc[Advanced Troubleshooting]
 | `Insecure*` | Various options to disable security features. | `false` | Restart recommended | xref:troubleshooting/advanced.adoc[Advanced Troubleshooting]
 |===

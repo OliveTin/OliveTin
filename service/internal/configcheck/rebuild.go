@@ -153,12 +153,23 @@ func collectArgumentIssues(cfg *config.Config) []configissues.Issue {
 func argumentIssues(action *config.Action, arg *config.ActionArgument) []configissues.Issue {
 	out := make([]configissues.Issue, 0)
 	out = append(out, entityArgumentChoicesIssue(action, arg)...)
+	out = append(out, reservedEnvironmentArgumentNameIssue(action, arg)...)
 
 	if arg.Type == "checklist" {
 		out = append(out, checklistNoChoicesIssue(action, arg)...)
 	}
 
 	return out
+}
+
+func reservedEnvironmentArgumentNameIssue(action *config.Action, arg *config.ActionArgument) []configissues.Issue {
+	if !config.IsReservedEnvironmentArgumentName(arg.Name) {
+		return nil
+	}
+
+	return []configissues.Issue{actionIssue(action, configissues.SeverityError, configissues.CodeArgNameReservedEnv,
+		fmt.Sprintf("Argument name %q would replace the environment variable %s, so this action will not run. Rename the argument",
+			arg.Name, config.ArgumentEnvironmentName(arg.Name)), "", arg.Name)}
 }
 
 func checklistNoChoicesIssue(action *config.Action, arg *config.ActionArgument) []configissues.Issue {

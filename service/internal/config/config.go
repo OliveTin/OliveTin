@@ -246,6 +246,7 @@ type Config struct {
 	AuthLocalUsers                     AuthLocalUsersConfig `koanf:"authLocalUsers"`
 	LogHistoryPageSize                 int64                `koanf:"logHistoryPageSize"`
 	LogHistoryLimit                    int                  `koanf:"logHistoryLimit"`
+	LogOutputMaxBytes                  int                  `koanf:"logOutputMaxBytes"`
 	LogDebugOptions                    LogDebugOptions      `koanf:"logDebugOptions"`
 	DefaultPermissions                 PermissionsList      `koanf:"defaultPermissions"`
 	DefaultPolicy                      ConfigurationPolicy  `koanf:"defaultPolicy"`
@@ -255,6 +256,7 @@ type Config struct {
 	InsecureAllowDumpActionMap         bool                 `koanf:"insecureAllowDumpActionMap"`
 	InsecureAllowDumpServerDiagnostics bool                 `koanf:"insecureAllowDumpServerDiagnostics"`
 	InsecureAllowDumpVars              bool                 `koanf:"insecureAllowDumpVars"`
+	InsecureAllowHtml                  bool                 `koanf:"insecureAllowHtml"`
 	InsecureAllowDumpOAuth2UserData    bool                 `koanf:"insecureAllowDumpOAuth2UserData"`
 	CronSupportForSeconds              bool                 `koanf:"cronSupportForSeconds"`
 	AuthRequireGuestsToLogin           bool                 `koanf:"authRequireGuestsToLogin"`
@@ -341,6 +343,10 @@ const DefaultLogHistoryLimit = 2000
 // MinimumLogHistoryLimit stops the in-memory log history being configured too small to be useful.
 const MinimumLogHistoryLimit = 100
 
+// DefaultLogOutputMaxBytes is how much output is kept for each execution by
+// default. Older output is dropped and only the most recent output is kept.
+const DefaultLogOutputMaxBytes = 1 << 20
+
 func DefaultConfig() *Config {
 	return DefaultConfigWithBasePort(1337)
 }
@@ -359,6 +365,7 @@ func DefaultConfigWithBasePort(basePort int) *Config {
 	config.LogLevel = "INFO"
 	config.LogHistoryPageSize = 10
 	config.LogHistoryLimit = DefaultLogHistoryLimit
+	config.LogOutputMaxBytes = DefaultLogOutputMaxBytes
 	config.CheckForUpdates = false
 	config.DefaultPermissions.Exec = true
 	config.DefaultPermissions.View = true
@@ -373,6 +380,7 @@ func DefaultConfigWithBasePort(basePort int) *Config {
 	config.DefaultOnClick = "nothing"
 	config.DefaultPopupOnStart = "nothing"
 	config.InsecureAllowDumpVars = false
+	config.InsecureAllowHtml = false
 	config.InsecureAllowDumpServerDiagnostics = false
 	config.InsecureAllowDumpActionMap = false
 	config.InsecureAllowDumpJwtClaims = false

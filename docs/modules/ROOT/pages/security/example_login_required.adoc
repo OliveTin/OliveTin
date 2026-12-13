@@ -46,6 +46,7 @@ The `authRequireGuestsToLogin` option makes all guests log in before they can do
 
 * Guests (visitors who are not logged in) can only use the API to log in, log out, check that OliveTin is ready, and generate a password hash. Every other API call is refused, including starting, restarting and killing actions, and the diagnostic API calls enabled by the `insecureAllow*` options.
 * Guests get no permissions at all. All `defaultPermissions` are set to `false`, and ACLs never apply to guests, even an ACL that matches the `guest` username or usergroup. Such an ACL still applies to logged-in users who are in the `guest` usergroup, for example OAuth2 users given that group by `addToUsergroup`.
+* The `defaultPolicy` does not apply to guests either, so the login page does not show the OliveTin version number, the number of config issues, the logs list or the Diagnostics page.
 
 This is stronger than setting `defaultPermissions` to `false` yourself, because with that alone an ACL that matches guests would still give them access. See the xref:upgrade/upgrade_notes.adoc#require-guests-to-login-all-api-calls[Upgrade Notes].
 

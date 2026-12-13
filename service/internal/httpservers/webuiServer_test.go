@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -230,4 +231,23 @@ func TestThemeCssRefusesThemeNameOutsideDirectory(t *testing.T) {
 
 	s.cfg.ThemeName = "../../outside"
 	assert.Nil(t, s.loadThemeCss())
+}
+
+// TestThemeCssConcurrentRequests is meant to be run with -race: /theme.css
+// can be requested by many browsers at once.
+func TestThemeCssConcurrentRequests(t *testing.T) {
+	s, _ := newCustomWebuiTestServer(t)
+	s.cfg.ThemeCacheDisabled = true
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 20 {
+				rec := httptest.NewRecorder()
+				s.generateThemeCss(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/theme.css", nil))
+				assert.Equal(t, "body {}", rec.Body.String())
+			}
+		})
+	}
+	wg.Wait()
 }

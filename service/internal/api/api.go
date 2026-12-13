@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -30,6 +31,7 @@ import (
 	entities "github.com/OliveTin/OliveTin/internal/entities"
 	executor "github.com/OliveTin/OliveTin/internal/executor"
 	installationinfo "github.com/OliveTin/OliveTin/internal/installationinfo"
+	logfilter "github.com/OliveTin/OliveTin/internal/logfilter"
 	"github.com/OliveTin/OliveTin/internal/tpl"
 	connectproto "go.akshayshah.org/connectproto"
 )
@@ -49,7 +51,17 @@ type oliveTinAPI struct {
 
 const maxEventStreamClients = 16
 
+// maxEventStreamClientsPerUser stops one logged-in user from taking every
+// EventStream slot. maxEventStreamClientsPerGuestAddress does the same for
+// guests, counted per remote address. Guests get more because everyone behind
+// a reverse proxy shares one address.
+const (
+	maxEventStreamClientsPerUser         = 4
+	maxEventStreamClientsPerGuestAddress = 8
+)
+
 var errEventStreamClientLimit = errors.New("too many concurrent event stream clients")
+var errEventStreamIdentityLimit = errors.New("too many concurrent event stream clients for this user or address")
 
 // This is used to avoid race conditions when iterating over the connectedClients map.
 // and holds the lock for as minimal time as possible to avoid blocking the API for too long.
@@ -68,6 +80,7 @@ type streamingClient struct {
 	AuthenticatedUser *authpublic.AuthenticatedUser
 	heartbeatStop     chan struct{}
 	heartbeatDone     chan struct{}
+	remoteHost        string
 	heartbeatStopOnce sync.Once
 }
 
@@ -724,9 +737,9 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	user := auth.UserFromApiCall(ctx, req, api.cfg)
 
 	pageSize := resolveLogsPageSize(req.Msg.GetPageSize(), api.cfg.LogHistoryPageSize)
-	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
+	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(ctx, api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, connect.NewError(logFilterErrorCode(err), err)
 	}
 	ret := &apiv1.GetLogsResponse{}
 	for _, le := range logEntries {
@@ -737,6 +750,20 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	ret.TotalCount = paging.TotalCount
 	ret.StartOffset = paging.StartOffset
 	return connect.NewResponse(ret), nil
+}
+
+// logFilterErrorCode keeps invalid filters as invalid_argument, and reports a
+// filter that ran out of budget or was cancelled with a matching code.
+func logFilterErrorCode(err error) connect.Code {
+	switch {
+	case errors.Is(err, logfilter.ErrScanBudgetExceeded):
+		return connect.CodeResourceExhausted
+	case errors.Is(err, ctx.Canceled):
+		return connect.CodeCanceled
+	case errors.Is(err, ctx.DeadlineExceeded):
+		return connect.CodeDeadlineExceeded
+	}
+	return connect.CodeInvalidArgument
 }
 
 // isValidLogEntry checks if a log entry has all required fields populated.
@@ -1093,6 +1120,7 @@ func (api *oliveTinAPI) EventStream(ctx ctx.Context, req *connect.Request[apiv1.
 		heartbeatStop:     make(chan struct{}),
 		heartbeatDone:     make(chan struct{}),
 	}
+	client.remoteHost = remoteHost(req.Peer().Addr)
 
 	if err := api.registerStreamingClient(client); err != nil {
 		return connect.NewError(connect.CodeResourceExhausted, err)
@@ -1158,8 +1186,48 @@ func (api *oliveTinAPI) registerStreamingClient(client *streamingClient) error {
 		return errEventStreamClientLimit
 	}
 
+	key, limit := eventStreamLimitKey(client)
+	if api.countStreamingClientsWithKey(key) >= limit {
+		log.WithFields(log.Fields{
+			"limit":    limit,
+			"username": client.AuthenticatedUser.Username,
+		}).Warn("EventStream: rejecting client; per-user or per-address client limit reached")
+		return errEventStreamIdentityLimit
+	}
+
 	api.streamingClients[client] = struct{}{}
 	return nil
+}
+
+// countStreamingClientsWithKey must be called with streamingClientsMutex held.
+func (api *oliveTinAPI) countStreamingClientsWithKey(key string) int {
+	count := 0
+	for existing := range api.streamingClients {
+		if existingKey, _ := eventStreamLimitKey(existing); existingKey == key {
+			count++
+		}
+	}
+	return count
+}
+
+// eventStreamLimitKey groups EventStream clients for the per-identity limit.
+// Logged-in users are keyed by provider and username. Guests are keyed by
+// remote address, or all counted together when the address is not known.
+func eventStreamLimitKey(client *streamingClient) (string, int) {
+	user := client.AuthenticatedUser
+	if user.IsGuest() {
+		return "guest\x00" + client.remoteHost, maxEventStreamClientsPerGuestAddress
+	}
+
+	return "user\x00" + user.Provider + "\x00" + user.Username, maxEventStreamClientsPerUser
+}
+
+func remoteHost(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	return host
 }
 
 func (api *oliveTinAPI) sendEventStreamHeartbeats(client *streamingClient) {
