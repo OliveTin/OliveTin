@@ -30,6 +30,7 @@ func Rebuild(cfg *config.Config, extra ...configissues.Issue) {
 	configissues.ReplaceLoadIssues(configissues.CopySticky())
 
 	collected := make([]configissues.Issue, 0)
+	collected = append(collected, collectDuplicateActionIDIssues(cfg)...)
 	collected = append(collected, collectActionGroupIssues(cfg)...)
 	collected = append(collected, collectAclReferenceIssues(cfg)...)
 	collected = append(collected, collectArgumentIssues(cfg)...)

@@ -79,6 +79,13 @@ Set an `id` on every action whose logs you want to keep: an action without an `i
 
 This affects you if you remove actions or change their `acls` and expect people to keep seeing older logs. To keep logs visible, keep the action in the config (it can be `hidden: true`) with an ACL that grants `logs`. See xref:security/acl.adoc[Access Control Lists] and xref:config.adoc#live-reload[Live reload].
 
+[#duplicate-action-ids]
+=== Actions that share an id are disabled
+
+When two or more actions set the same `id`, the last one used to replace the others without any warning, so starting the action by its `id`, from the API or from a trigger such as cron or a webhook, could run a different action from the one you expected. OliveTin now disables all of the actions that share the `id`, and the Diagnostics page shows an `action_id_duplicate` error naming the `id` and the actions.
+
+This affects you if more than one action in your config, or in its included files, has the same `id`. Give each action its own `id`, and update any API clients or scripts that start those actions by `id`. An inline dashboard action that uses the `id` of an action under `actions:` still refers to that action and is not affected. See xref:action_customization/ids.adoc#unique-ids[Action IDs].
+
 [#release-3000-24-1]
 == 3000.24.1
 

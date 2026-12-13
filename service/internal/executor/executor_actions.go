@@ -106,15 +106,10 @@ func (e *Executor) RebuildActionMap() {
 		dashboardTargets: buildDashboardTargetIndex(e.Cfg),
 	}
 
+	duplicateIDs := e.Cfg.DuplicateActionIDSet()
+
 	for configOrder, action := range e.Cfg.Actions {
-		if action == nil {
-			continue
-		}
-		if action.Entity != "" {
-			registerActionsFromEntities(e, configOrder, action.Entity, action, req)
-		} else {
-			registerAction(e, configOrder, action, req)
-		}
+		registerActionUnlessDuplicate(e, configOrder, action, req, duplicateIDs)
 	}
 
 	e.MapActionBindingsLock.Unlock()
@@ -123,6 +118,23 @@ func (e *Executor) RebuildActionMap() {
 
 	for _, l := range e.copyListeners() {
 		l.OnActionMapRebuilt()
+	}
+}
+
+// Actions that share an id are not bound, nor are their entity bindings, so
+// every way of starting an action (the API, webhooks, cron and the other
+// triggers, dashboards and queued runs) finds none of them. Binding one of
+// them would let it silently take the place of the others. configcheck reports
+// the shared id.
+func registerActionUnlessDuplicate(e *Executor, configOrder int, action *config.Action, req *RebuildActionMapRequest, duplicateIDs map[string]bool) {
+	if action == nil || duplicateIDs[action.ID] {
+		return
+	}
+
+	if action.Entity != "" {
+		registerActionsFromEntities(e, configOrder, action.Entity, action, req)
+	} else {
+		registerAction(e, configOrder, action, req)
 	}
 }
 

@@ -15,4 +15,11 @@ actions:
     shell: /bin/startReactor.sh
 ----
 
+[#unique-ids]
+== IDs must be unique
+
+Each action must have its own `id`, including actions in included config files. If two or more actions set the same `id`, OliveTin cannot tell them apart, so it disables all of them: they are not shown, and they cannot be started from the web UI, the API, webhooks, cron, `execOnStartup`, `execOnCalendarFile`, `execOnFileCreatedInDir` or `triggers`. The Diagnostics page shows an `action_id_duplicate` error that names the `id` and how many actions use it. Give each action its own `id`; the actions come back, and the error goes away, when the config is reloaded.
+
+An inline dashboard action with the same `id` as an action under `actions:` is not a duplicate. It refers to that action, and the button runs the action from `actions:`.
+
 
