@@ -156,19 +156,27 @@ func registerActionFromEntity(e *Executor, configOrder int, tpl *config.Action, 
 	}
 }
 
+// A binding ID must name one action (and entity) and stay the same across
+// restarts and reloads, because saved logs, queued runs and triggers are
+// linked back to their action by it. Entity bindings use the action's ID, not
+// its title, so another action with the same title never takes them over.
 func generateActionBindingId(action *config.Action, entityPrefix string) string {
-	if action.ID != "" && entityPrefix == "" {
-		return action.ID
+	if entityPrefix == "" {
+		return actionIdentity(action)
 	}
 
 	h := sha256.New()
-
-	if entityPrefix == "" {
-		h.Write([]byte(action.Title))
-	} else {
-		// Include the entity data to make each entity instance unique
-		h.Write([]byte(action.Title + "." + entityPrefix))
-	}
+	h.Write([]byte(actionIdentity(action) + "." + entityPrefix))
 
 	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// Sanitize gives every action an ID; an action that has not been through it
+// (in tests) is given the ID Sanitize would give it.
+func actionIdentity(action *config.Action) string {
+	if action.ID != "" {
+		return action.ID
+	}
+
+	return config.GeneratedActionID(action)
 }
