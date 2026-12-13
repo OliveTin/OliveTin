@@ -114,4 +114,4 @@ When you click a provider on the login page, OliveTin sets a short-lived cookie 
 
 Once you are logged in, your OAuth2 session lasts 15 minutes and is kept in the `olivetin-sid-oauth` cookie. Each user can have up to 10 sessions per provider at once, for example in different browsers. Logging in an 11th time ends that user's oldest session.
 
-If you remove a provider from `authOAuth2Providers` and the config is reloaded, OliveTin stops accepting logins through it straight away, and users who logged in through it are logged out. A provider added while OliveTin is running is not available until OliveTin is restarted.
+If you remove a provider from `authOAuth2Providers` and the config is reloaded, OliveTin stops accepting logins through it straight away, and users who logged in through it are logged out. A provider added while OliveTin is running is not available until OliveTin is restarted. Changes to a provider's `clientId`, `clientSecret`, `authUrl`, `tokenUrl` or `scopes`, and to `authOAuth2RedirectUrl`, also only take effect after a restart, so restart OliveTin after you change them.

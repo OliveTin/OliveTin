@@ -6,56 +6,18 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#next-release]
 == Next release (unreleased)
 
-[#api-request-size-limit]
-=== API requests larger than 4 MiB are now refused
+[#current-action-for-logs-and-queue]
+=== Past logs and queued runs follow the action as it is configured now
 
-OliveTin now refuses an API request whose body is larger than 4 MiB, measured both as sent and after decompression (for example `Content-Encoding: gzip`). The client gets the Connect error code `resource_exhausted`. Before, the API read and decompressed request bodies of any size.
+*Logs saved by an earlier release for actions without an `id`, and for actions generated from entities, are not shown after you upgrade.* Their IDs change once with this release. Logs of other actions that have an `id` are not affected. To keep an action's logs from now on, give it an `id`.
 
-Local user logins with a `username` longer than 256 bytes are also refused, with `invalid_argument`, before the password is checked. This means a local user whose `username` in `authLocalUsers` is longer than 256 bytes can no longer log in. If you have one, shorten the `username` in `config.yaml`, and update any clients or scripts that log in with it. When a login fails, at most the first 64 characters of the username are written to the log, with control characters such as new lines escaped.
+Logs are now linked to their action by its ID only, and who can see an execution's logs and output, or kill it, is checked against the action's current ACLs. Removing an action, or a group's access to it, hides its past logs from the users who lose access. Logs of an action that is no longer in the config are shown again if an action with the same ID is added back.
 
-The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
+An action without an `id` now gets an ID made from its title, command, `entity`, arguments and `acls`, instead of a new random ID each time OliveTin starts. When you change any of these, the action gets a new ID, so its past logs are no longer shown. Entity actions get IDs made from the action's ID instead of its title.
 
-[#oauth2-sessions-per-user]
-=== OAuth2 sessions are limited per user, and end when their provider is removed
+A run waiting in an action group queue now runs the current definition of its action, and is blocked if the action has been removed.
 
-Each user can now have up to 10 OAuth2 sessions per provider at once. Logging in again after that ends the user's oldest session, instead of OliveTin refusing new logins once it held 10,000 sessions in total. Sessions from a provider that has been removed from `authOAuth2Providers` now stop working when the config reloads, and so do logins started through it.
-
-The `olivetin-oauth-state` cookie set when a login starts now holds a signed value instead of a plain random string. OliveTin no longer keeps logins that are in progress in memory, so starting a login can no longer be refused because too many were in progress.
-
-This affects you if you use OAuth2 and someone logs in from more than 10 browsers at once, or if you remove a provider while users are logged in through it. Those users are logged out and need to log in again. A login started before you upgrade has to be started again. See xref:security/oauth2.adoc#logins-and-sessions[OAuth2 logins and sessions].
-
-[#entity-values-escaped-in-html]
-=== Entity values are HTML-escaped in display titles and action icons
-
-Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Values are escaped for where they appear, so a value in a `src` or `href` attribute is percent-encoded, and a `javascript:` URL is replaced with `#ZgotmplZ`. A display title or icon that uses entity values and is not well-formed HTML, for example one that ends inside an unclosed tag, is now shown as empty, with an error in the log. Action titles, commands and other plain-text uses are unchanged.
-
-This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
-
-[#log-output-truncated]
-=== Action output is now limited to the last 1 MiB for each execution
-
-OliveTin used to keep all the output of every execution in memory, however large. It now keeps the last 1 MiB. When an action prints more, the older output is dropped and the stored output starts with `OliveTin::output truncated, showing the last 1 MiB`. This applies to the log view, logs saved with `saveLogs`, and the output passed to `shellAfterCompleted`. Searching the logs also stops with an error once a search has looked through about 256 MiB of output.
-
-This affects you if an action prints more than 1 MiB and you rely on the start of that output in OliveTin. Set `logOutputMaxBytes` to a larger value, or have the action write its full output to a file. See xref:logs/saving.adoc#log-output-max-bytes[How much output is kept for each execution].
-
-[#argument-names-reserved-env]
-=== Arguments named `path`, `home`, `ld_preload` and similar no longer run
-
-OliveTin passes each argument to the command as an upper-case environment variable, which used to replace the variable of the same name. An argument named `path` replaced `PATH`, and one named `ld_preload` replaced `LD_PRELOAD`, which changes which programs and libraries the command runs. Arguments named `PATH`, `IFS`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `PS4`, `SHELLOPTS`, `BASHOPTS`, `PYTHONPATH`, `PERL5LIB`, `NODE_OPTIONS`, or starting with `LD_` or `DYLD_`, in any case, are now a config error. The action does not run, and the Diagnostics page shows an `arg_name_reserved_env` error.
-
-This affects you if an action has an argument with one of those names, for example a file argument called `path`. Rename the argument, such as to `target_path`, and change the templates that use it. See xref:args/intro.adoc#reserved-names[Reserved argument names].
-
-[#event-stream-per-user-limit]
-=== Limit on websocket connections per user
-
-OliveTin already accepted at most 16 websocket connections (used for live updates in the web UI) at a time. Each logged-in user can now have up to 4 of them, and guests up to 8 per IP address, so that one user or address cannot use all 16. Further connections are refused until one closes.
-
-This affects you if one user keeps more than 4 browser tabs or devices open on OliveTin. It also affects you if guests reach OliveTin through a reverse proxy and have more than 8 tabs open between them, because OliveTin sees them all as coming from the proxy's address. The extra tabs do not get live updates. Close tabs you do not use, or give users their own accounts. See xref:reverse-proxies/intro.adoc#handling-websockets[Handling websockets].
-
-[#login-page-hides-version]
-=== The login page no longer shows the version number
-
-When `authRequireGuestsToLogin` is `true`, the `defaultPolicy` no longer applies to visitors who are not logged in. The login page no longer shows the OliveTin version number or the number of config issues. They are shown again after logging in, if the user's policy allows it. No action is needed. See xref:security/example_login_required.adoc[Login required].
+See xref:action_customization/ids.adoc[Action IDs] and xref:config.adoc#live-reload[Live reload].
 
 [#unset-env-security-settings]
 === Security settings that use an unset environment variable now turn the feature off
@@ -66,25 +28,73 @@ Also, `authJwtHmacSecret`, `authJwtAud`, OAuth2 `clientSecret` and webhook `secr
 
 This affects you if one of these settings uses an environment variable that is not set, or uses `{{ .Env.VAR }}`. Set the variable, use `${{ VAR }}` instead of `{{ .Env.VAR }}`, and check the Diagnostics page after upgrading. See xref:advanced_configuration/config_envs.adoc#unset-security-settings[Unset variables in security settings].
 
-[#current-action-for-logs-and-queue]
-=== Past logs and queued runs follow the action as it is configured now
+[#argument-names-reserved-env]
+=== Arguments named `path`, `home`, `ld_preload` and similar no longer run
 
-Who can see an execution's logs and output, or kill it, used to be checked against the action as it was when it ran, including logs loaded from `saveLogs` files. OliveTin now checks the action's current ACLs, looked up by its ID. Removing an action, or removing a group's access to an action, now also hides that action's past logs and output from those users, on the Logs pages, in the execution queue and through the API. Logs of actions that are no longer in the config are not shown to anyone, until an action with the same ID is added back.
+OliveTin passes each argument to the command as an upper-case environment variable, which used to replace the variable of the same name. An argument named `path` replaced `PATH`, and one named `ld_preload` replaced `LD_PRELOAD`, which changes which programs and libraries the command runs. Arguments named `PATH`, `IFS`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `PS4`, `SHELLOPTS`, `BASHOPTS`, `PYTHONPATH`, `PERL5LIB`, `NODE_OPTIONS`, or starting with `LD_` or `DYLD_`, in any case, are now a config error. The action does not run, and the Diagnostics page shows an `arg_name_reserved_env` error.
 
-A run waiting in an action group queue used to run the action as it was when the run was queued, even if the config had been reloaded since. It now runs the current definition of the action, and the ACLs are checked again when it leaves the queue. If the action has been removed, the queued run is blocked and does not run.
+This affects you if an action has an argument with one of those names, for example a file argument called `path`. Rename the argument, such as to `target_path`, and change the templates that use it. See xref:args/intro.adoc#reserved-names[Reserved argument names].
 
-Logs are linked to their action by its ID only, never by title. An action without an `id` now gets an ID made from its title, its command (`shell`, `exec` and `shellAfterCompleted`), its `entity`, the names and types of its arguments, and its `acls`, instead of a new random ID each time. The ID stays the same across restarts and reloads while these stay the same. When any of them changes, the action gets a new ID: its past logs are no longer shown, its queued runs are blocked after a reload, and its triggers stop until OliveTin restarts. Actions generated from entities get binding IDs made from the action's ID instead of its title, so the binding IDs of entity actions change once with this release. Logs saved by an earlier release for actions without an `id`, and for entity actions, are therefore not shown after you upgrade. If two actions without an `id` would get the same ID, their logs are not linked to them after a restart or reload, and their queued runs are blocked after a reload.
+[#entity-values-escaped-in-html]
+=== Entity values are HTML-escaped in display titles and action icons
 
-Set an `id` on every action whose logs you want to keep: an action without an `id` loses its log history when you change its title, command or access settings. See xref:action_customization/ids.adoc[Action IDs].
+Display titles and action icons are shown as HTML in the web UI. Entity field values substituted into them are now HTML-escaped, so HTML in an entity file shows as text instead of being rendered. HTML that you write in the display title or icon template itself is still rendered. Values are escaped for where they appear, so a value in a `src` or `href` attribute is percent-encoded, and a `javascript:` URL is replaced with `#ZgotmplZ`. A display title or icon that uses entity values and is not well-formed HTML, for example one that ends inside an unclosed tag, is now shown as empty, with an error in the log. Action titles, commands and other plain-text uses are unchanged.
 
-This affects you if you remove actions or change their `acls` and expect people to keep seeing older logs. To keep logs visible, keep the action in the config (it can be `hidden: true`) with an ACL that grants `logs`. See xref:security/acl.adoc[Access Control Lists] and xref:config.adoc#live-reload[Live reload].
+This affects you if your entity files contain HTML that you want rendered, for example a display whose title is just `{{ .CurrentEntity.content }}`, where `content` holds markup. Move the markup into the template if you can. If you trust every entity file completely, set `insecureAllowHtml: true` at the top level of `config.yaml` to get the old behaviour. See xref:entities/intro.adoc#entity-values-in-html[Entity values in HTML].
 
 [#duplicate-action-ids]
 === Actions that share an id are disabled
 
-When two or more actions set the same `id`, the last one used to replace the others without any warning, so starting the action by its `id`, from the API or from a trigger such as cron or a webhook, could run a different action from the one you expected. OliveTin now disables all of the actions that share the `id`, and the Diagnostics page shows an `action_id_duplicate` error naming the `id` and the actions.
+When two or more actions set the same `id`, the last one used to replace the others without any warning, so starting the action by its `id`, from the API or from a trigger such as cron or a webhook, could run a different action from the one you expected. OliveTin now disables all of the actions that share the `id`, and the Diagnostics page shows an `action_id_duplicate` error naming the `id` and how many actions use it.
 
 This affects you if more than one action in your config, or in its included files, has the same `id`. Give each action its own `id`, and update any API clients or scripts that start those actions by `id`. An inline dashboard action that uses the `id` of an action under `actions:` still refers to that action and is not affected. See xref:action_customization/ids.adoc#unique-ids[Action IDs].
+
+[#log-output-truncated]
+=== Action output is now limited to the last 1 MiB for each execution
+
+OliveTin used to keep all the output of every execution in memory, however large. It now keeps the last 1 MiB. When an action prints more, the older output is dropped and the stored output starts with `OliveTin::output truncated, showing the last 1 MiB`. This applies to the log view, logs saved with `saveLogs`, and the output passed to `shellAfterCompleted`. Searching the logs also stops with an error once a search has looked through about 256 MiB of output.
+
+This affects you if an action prints more than 1 MiB and you rely on the start of that output in OliveTin. Set `logOutputMaxBytes` to a larger value, or have the action write its full output to a file. See xref:logs/saving.adoc#log-output-max-bytes[How much output is kept for each execution].
+
+[#event-stream-per-user-limit]
+=== Limit on websocket connections per user
+
+OliveTin already accepted at most 16 websocket connections (used for live updates in the web UI) at a time. Each logged-in user can now have up to 4 of them, and guests up to 8 per IP address, so that one user or address cannot use all 16. Further connections are refused until one closes.
+
+This affects you if one user keeps more than 4 browser tabs or devices open on OliveTin. It also affects you if guests reach OliveTin through a reverse proxy and have more than 8 tabs open between them, because OliveTin sees them all as coming from the proxy's address. The extra tabs do not get live updates. Close tabs you do not use, or give users their own accounts. See xref:reverse-proxies/intro.adoc#handling-websockets[Handling websockets].
+
+[#oauth2-sessions-per-user]
+=== OAuth2 sessions are limited per user, and end when their provider is removed
+
+Each user can now have up to 10 OAuth2 sessions per provider at once. Logging in again after that ends the user's oldest session, instead of OliveTin refusing new logins once it held 10,000 sessions in total. Sessions from a provider that has been removed from `authOAuth2Providers` now stop working when the config reloads, and so do logins started through it.
+
+The `olivetin-oauth-state` cookie set when a login starts now holds a signed value instead of a plain random string. OliveTin no longer keeps logins that are in progress in memory, so starting a login can no longer be refused because too many were in progress.
+
+This affects you if you use OAuth2 and someone logs in from more than 10 browsers at once, or if you remove a provider while users are logged in through it. Those users are logged out and need to log in again. A login started before you upgrade has to be started again. See xref:security/oauth2.adoc#logins-and-sessions[OAuth2 logins and sessions].
+
+[#api-request-size-limit]
+=== API requests larger than 4 MiB are now refused
+
+OliveTin now refuses an API request whose body is larger than 4 MiB, measured both as sent and after decompression (for example `Content-Encoding: gzip`). The client gets the Connect error code `resource_exhausted`. Before, the API read and decompressed request bodies of any size.
+
+Local user logins with a `username` longer than 256 bytes are also refused, with `invalid_argument`, before the password is checked. This means a local user whose `username` in `authLocalUsers` is longer than 256 bytes can no longer log in. If you have one, shorten the `username` in `config.yaml`, and update any clients or scripts that log in with it. When a login fails, at most the first 64 characters of the username are written to the log, with control characters such as new lines escaped.
+
+The web UI and normal API clients do not send requests anywhere near these sizes, so most installations need to do nothing. If you have a script that sends very large requests to the API, make the requests smaller. See xref:api/intro.adoc#machine-readable-api[API Overview].
+
+[#auth-settings-live-reload]
+=== JWT and trusted header settings now take effect on reload
+
+The JWT settings (`authJwtCertsUrl`, `authJwtAud`, `authJwtHeader`, `authJwtCookieName` and the claim settings), `authHttpHeaderUsername`, `authHttpHeaderUserGroup` and `authLoginUrl` now take effect when the config reloads. Before, a new `authJwtCertsUrl` was only used after a restart. Changes to an OAuth2 provider's `clientId`, `clientSecret`, `authUrl`, `tokenUrl` or `scopes`, or to `authOAuth2RedirectUrl`, still need a restart. No action is needed. See xref:config.adoc#live-reload[Live reload].
+
+[#config-tool-saves]
+=== `config-tool` keeps the config's owner, and writes a private backup
+
+When `config-tool` saves `config.yaml`, it now writes a new file and replaces the old one, keeping its owner, group and permissions, and following a symlink to the real file. If it cannot keep the owner, for example because it is not run as the file's owner or as root, it does not save and reports an error. The backup of the original config is now written with permissions `0600`, readable only by its owner. This affects you if you run `config-tool` as a different user from the one that owns `config.yaml`, or if something else reads the backup.
+
+[#login-page-hides-version]
+=== The login page no longer shows the version number
+
+When `authRequireGuestsToLogin` is `true`, the `defaultPolicy` no longer applies to visitors who are not logged in. The login page no longer shows the OliveTin version number or the number of config issues. They are shown again after logging in, if the user's policy allows it. No action is needed. See xref:security/example_login_required.adoc[Login required].
 
 [#release-3000-24-1]
 == 3000.24.1
