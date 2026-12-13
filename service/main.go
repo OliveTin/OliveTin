@@ -329,6 +329,10 @@ func main() {
 		return
 	}
 
+	if cfg.FrontendListenerRefused() {
+		log.Fatalf("Not starting: listenAddressSingleHTTPFrontend uses an environment variable that is not set. Set the variable, or change the address in the config file.")
+	}
+
 	servicehost.Start(cfg.ServiceHostMode, cfg.ServiceLogs.Directory)
 
 	log.WithFields(log.Fields{

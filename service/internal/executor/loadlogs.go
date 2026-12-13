@@ -124,24 +124,22 @@ func (e *Executor) loadLogFileFromPath(resultsDir, filename string) (*InternalLo
 	return &logEntry, true
 }
 
-// Skipped when the entry already has a valid binding or has no ActionConfigTitle (e.g. action/entity removed from config).
+// The binding saved in a log file is never used: it holds the action as it
+// was configured when the log was written, ACLs included, and the file itself
+// could have been edited. Only its ID is kept, in BindingID, and access to the
+// log is checked against the binding with that ID as it is configured at the
+// time (see CurrentBindingForLogEntry), so a log loaded while its action is
+// absent is shown again if the action comes back. It is never matched by
+// title: a different action can have the same title, and its ACLs would then
+// decide who sees this log.
 func (e *Executor) restoreBindingForLogEntry(logEntry *InternalLogEntry, filepath string) {
-	if e.hasValidBinding(logEntry) || logEntry.ActionConfigTitle == "" {
-		return
+	logEntry.BindingID = logEntry.GetBindingId()
+	binding := e.CurrentBindingForLogEntry(logEntry)
+	if binding == nil {
+		e.logBindingNotFound(logEntry, filepath)
 	}
 
-	binding := e.findBindingByActionTitle(logEntry.ActionConfigTitle, logEntry.EntityPrefix)
-	if binding != nil {
-		logEntry.Binding = binding
-		return
-	}
-
-	e.logBindingNotFound(logEntry, filepath)
-	logEntry.Binding = nil
-}
-
-func (e *Executor) hasValidBinding(logEntry *InternalLogEntry) bool {
-	return logEntry.Binding != nil && logEntry.Binding.Action != nil
+	logEntry.Binding = binding
 }
 
 func (e *Executor) logBindingNotFound(logEntry *InternalLogEntry, filepath string) {
@@ -170,7 +168,7 @@ func (e *Executor) restoreLogsToExecutor(loadedLogs []*InternalLogEntry, skipped
 		e.logs[logEntry.ExecutionTrackingID] = logEntry
 		e.logsTrackingIdsByDate = append(e.logsTrackingIdsByDate, logEntry.ExecutionTrackingID)
 
-		if logEntry.Binding != nil {
+		if logEntry.BindingID != "" {
 			e.addLogToBindingMap(logEntry)
 		}
 	}
@@ -181,10 +179,8 @@ func (e *Executor) restoreLogsToExecutor(loadedLogs []*InternalLogEntry, skipped
 }
 
 func (e *Executor) addLogToBindingMap(logEntry *InternalLogEntry) {
-	if _, containsKey := e.LogsByBindingId[logEntry.Binding.ID]; !containsKey {
-		e.LogsByBindingId[logEntry.Binding.ID] = make([]*InternalLogEntry, 0)
-	}
-	e.LogsByBindingId[logEntry.Binding.ID] = append(e.LogsByBindingId[logEntry.Binding.ID], logEntry)
+	bindingID := logEntry.GetBindingId()
+	e.LogsByBindingId[bindingID] = append(e.LogsByBindingId[bindingID], logEntry)
 }
 
 func (e *Executor) findBindingByActionTitle(actionConfigTitle string, entityPrefix string) *ActionBinding {

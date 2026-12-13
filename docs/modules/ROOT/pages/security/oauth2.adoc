@@ -106,3 +106,12 @@ authOAuth2Providers:
 ```
 
 Then use ACLs such as `matchUsergroups: ["github"]` for GitHub-only actions or `matchUsergroups: ["github", "google"]` for any OAuth user.
+
+[#logins-and-sessions]
+== Logins and sessions
+
+When you click a provider on the login page, OliveTin sets a short-lived cookie called `olivetin-oauth-state` in your browser and sends you to the provider. The login must be finished in the same browser within 15 minutes. The cookie is signed by OliveTin, used once, and removed when the provider sends you back. Restarting OliveTin cancels logins that are in progress; start the login again.
+
+Once you are logged in, your OAuth2 session lasts 15 minutes and is kept in the `olivetin-sid-oauth` cookie. Each user can have up to 10 sessions per provider at once, for example in different browsers. Logging in an 11th time ends that user's oldest session.
+
+If you remove a provider from `authOAuth2Providers` and the config is reloaded, OliveTin stops accepting logins through it straight away, and users who logged in through it are logged out. A provider added while OliveTin is running is not available until OliveTin is restarted. Changes to a provider's `clientId`, `clientSecret`, `authUrl`, `tokenUrl` or `scopes`, and to `authOAuth2RedirectUrl`, also only take effect after a restart, so restart OliveTin after you change them.

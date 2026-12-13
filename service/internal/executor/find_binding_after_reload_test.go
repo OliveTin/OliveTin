@@ -28,20 +28,38 @@ func TestFindBindingWithNoEntityFindsReloadedActionByID(t *testing.T) {
 	assert.Equal(t, []string{"echo", "new"}, binding.Action.Exec)
 }
 
-func TestFindBindingWithNoEntityFindsReloadedActionByTitle(t *testing.T) {
+// An action without an id is found again after a reload while what it runs
+// and who may use it stay the same.
+func TestFindBindingWithNoEntityFindsUnchangedReloadedActionWithoutID(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Actions = []*config.Action{reloadedAction("", "Backup", "same")}
+	ex := DefaultExecutor(cfg)
+	ex.RebuildActionMap()
+	heldByCron := cfg.Actions[0]
+
+	reloaded := reloadedAction("", "Backup", "same")
+	reloaded.Timeout = 7
+	cfg.Actions = []*config.Action{reloadedAction("", "Other", "other"), reloaded}
+	ex.RebuildActionMap()
+
+	binding := ex.FindBindingWithNoEntity(heldByCron)
+	require.NotNil(t, binding)
+	assert.Same(t, reloaded, binding.Action)
+}
+
+// A trigger of an action without an id must not run a different command that
+// has taken its title after a reload.
+func TestFindBindingWithNoEntityDoesNotFindChangedActionWithoutID(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Actions = []*config.Action{reloadedAction("", "Backup", "old")}
 	ex := DefaultExecutor(cfg)
 	ex.RebuildActionMap()
 	heldByCron := cfg.Actions[0]
 
-	cfg.Actions = []*config.Action{reloadedAction("", "Other", "other"), reloadedAction("", "Backup", "new")}
+	cfg.Actions = []*config.Action{reloadedAction("", "Backup", "new")}
 	ex.RebuildActionMap()
 
-	binding := ex.FindBindingWithNoEntity(heldByCron)
-	require.NotNil(t, binding)
-	assert.Equal(t, "Backup", binding.Action.Title)
-	assert.Equal(t, []string{"echo", "new"}, binding.Action.Exec)
+	assert.Nil(t, ex.FindBindingWithNoEntity(heldByCron))
 }
 
 func TestFindBindingWithNoEntityReturnsNilForRemovedAction(t *testing.T) {

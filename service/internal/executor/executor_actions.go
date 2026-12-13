@@ -106,15 +106,10 @@ func (e *Executor) RebuildActionMap() {
 		dashboardTargets: buildDashboardTargetIndex(e.Cfg),
 	}
 
+	duplicateIDs := e.Cfg.DuplicateActionIDSet()
+
 	for configOrder, action := range e.Cfg.Actions {
-		if action == nil {
-			continue
-		}
-		if action.Entity != "" {
-			registerActionsFromEntities(e, configOrder, action.Entity, action, req)
-		} else {
-			registerAction(e, configOrder, action, req)
-		}
+		registerActionUnlessDuplicate(e, configOrder, action, req, duplicateIDs)
 	}
 
 	e.MapActionBindingsLock.Unlock()
@@ -123,6 +118,23 @@ func (e *Executor) RebuildActionMap() {
 
 	for _, l := range e.copyListeners() {
 		l.OnActionMapRebuilt()
+	}
+}
+
+// Actions that share an id are not bound, nor are their entity bindings, so
+// every way of starting an action (the API, webhooks, cron and the other
+// triggers, dashboards and queued runs) finds none of them. Binding one of
+// them would let it silently take the place of the others. configcheck reports
+// the shared id.
+func registerActionUnlessDuplicate(e *Executor, configOrder int, action *config.Action, req *RebuildActionMapRequest, duplicateIDs map[string]bool) {
+	if action == nil || duplicateIDs[action.ID] {
+		return
+	}
+
+	if action.Entity != "" {
+		registerActionsFromEntities(e, configOrder, action.Entity, action, req)
+	} else {
+		registerAction(e, configOrder, action, req)
 	}
 }
 
@@ -156,19 +168,27 @@ func registerActionFromEntity(e *Executor, configOrder int, tpl *config.Action, 
 	}
 }
 
+// A binding ID must name one action (and entity) and stay the same across
+// restarts and reloads, because saved logs, queued runs and triggers are
+// linked back to their action by it. Entity bindings use the action's ID, not
+// its title, so another action with the same title never takes them over.
 func generateActionBindingId(action *config.Action, entityPrefix string) string {
-	if action.ID != "" && entityPrefix == "" {
-		return action.ID
+	if entityPrefix == "" {
+		return actionIdentity(action)
 	}
 
 	h := sha256.New()
-
-	if entityPrefix == "" {
-		h.Write([]byte(action.Title))
-	} else {
-		// Include the entity data to make each entity instance unique
-		h.Write([]byte(action.Title + "." + entityPrefix))
-	}
+	h.Write([]byte(actionIdentity(action) + "." + entityPrefix))
 
 	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// Sanitize gives every action an ID; an action that has not been through it
+// (in tests) is given the ID Sanitize would give it.
+func actionIdentity(action *config.Action) string {
+	if action.ID != "" {
+		return action.ID
+	}
+
+	return config.GeneratedActionID(action)
 }

@@ -3,7 +3,9 @@
 
 OliveTin actions do not require IDs to be specified in the `config.yaml`, as most users of OliveTin start off with the Web Interface. However, if you want to use OliveTin actions via the xref:api/intro.adoc[API], then you will need to set your action IDs manually.
 
-NOTE: OliveTin will automatically generate a new ID for actions every time it starts up, for actions that don't have an `id:` property set.
+NOTE: For an action without an `id:` property, OliveTin makes an ID from the action's title, its command (`shell`, `exec` and `shellAfterCompleted`), its `entity`, the names and types of its arguments, and its `acls`. It stays the same across restarts and config reloads until you change one of these. If two actions without an `id` would get the same ID, or one would get the ID that another action sets with `id`, OliveTin gives the actions without an `id` a new random ID each time it loads the config instead.
+
+OliveTin uses this ID to find an action's past logs, its runs waiting in an action group queue, and its triggers again after a restart or a config reload. Set an `id` on your actions: an action without an `id` loses its log history when you change its title, command or access settings, and its queued runs are blocked after such a change. This is so that a different action, or one with different access settings, never inherits the old action's logs. Actions without an `id` that would get the same ID are not linked to their past logs after a restart or reload, and their queued runs are blocked after a reload.
 
 [source,yaml]
 ----
@@ -12,5 +14,12 @@ actions:
     id: start_reactor
     shell: /bin/startReactor.sh
 ----
+
+[#unique-ids]
+== IDs must be unique
+
+Each action must have its own `id`, including actions in included config files. If two or more actions set the same `id`, OliveTin cannot tell them apart, so it disables all of them: they are not shown, and they cannot be started from the web UI, the API, webhooks, cron, `execOnStartup`, `execOnCalendarFile`, `execOnFileCreatedInDir` or `triggers`. The Diagnostics page shows an `action_id_duplicate` error that names the `id` and how many actions use it. Give each action its own `id`; the actions come back, and the error goes away, when the config is reloaded.
+
+An inline dashboard action with the same `id` as an action under `actions:` is not a duplicate. It refers to that action, and the button runs the action from `actions:`.
 
 

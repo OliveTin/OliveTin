@@ -90,7 +90,7 @@ func (e *Executor) removeLogLocked(trackingID string, evicted map[*InternalLogEn
 	entry := e.logs[trackingID]
 	delete(e.logs, trackingID)
 
-	if entry == nil || entry.Binding == nil {
+	if entry == nil || entry.GetBindingId() == "" {
 		return
 	}
 
@@ -102,7 +102,7 @@ func (e *Executor) removeLogLocked(trackingID string, evicted map[*InternalLogEn
 func (e *Executor) removeEvictedFromBindingsLocked(evicted map[*InternalLogEntry]bool) {
 	bindingIDs := make(map[string]bool)
 	for entry := range evicted {
-		bindingIDs[entry.Binding.ID] = true
+		bindingIDs[entry.GetBindingId()] = true
 	}
 
 	for bindingID := range bindingIDs {

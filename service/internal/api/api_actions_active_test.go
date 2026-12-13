@@ -3,6 +3,7 @@ package api
 import (
 	"testing"
 
+	"github.com/OliveTin/OliveTin/internal/auth"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	"github.com/OliveTin/OliveTin/internal/executor"
 	"github.com/stretchr/testify/assert"
@@ -65,8 +66,9 @@ func TestBuildActionIncludesActiveBindingState(t *testing.T) {
 	ex.SetLog(queued.ExecutionTrackingID, queued)
 
 	rr := &DashboardRenderRequest{
-		cfg: cfg,
-		ex:  ex,
+		cfg:               cfg,
+		ex:                ex,
+		AuthenticatedUser: auth.UserGuest(cfg),
 	}
 	populateActiveBindingStates(rr)
 

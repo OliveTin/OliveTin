@@ -128,7 +128,7 @@ While a report is open, a `[status:...]` tag at the end of the advisory's title 
 * Check [.github/SECURITY_ADVISORY_DUPLICATES.md](.github/SECURITY_ADVISORY_DUPLICATES.md) and open advisories for duplicates before accepting.
 * Confirm the report reproduces on the latest published 3k release or the `next` branch before accepting it or requesting a CVE.
 * Accept or reject the report, and communicate with the reporter about next steps.
-* If accepted, patch using a temporary branch, and code review will be requested from the original reporter if they are interested.
+* If accepted, patch using a temporary branch, and code review will be requested from the original reporter if they are interested. Every fix follows [SECURE_CODING.md](SECURE_CODING.md): it is reproduced with a test first, and the fix covers variants of the issue found elsewhere in the code, not only the reported case.
 * The severity of the vulnerability will be assessed using CVSS, and the patch will be prioritised accordingly.
 * Once the patch is ready, it will be queued for a release onto the `next` branch (3k).
 * The reporter will be credited in the advisory and the release notes, but not the commit message.

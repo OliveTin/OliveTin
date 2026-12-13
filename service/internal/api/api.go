@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -25,10 +26,12 @@ import (
 	acl "github.com/OliveTin/OliveTin/internal/acl"
 	auth "github.com/OliveTin/OliveTin/internal/auth"
 	authpublic "github.com/OliveTin/OliveTin/internal/auth/authpublic"
+	"github.com/OliveTin/OliveTin/internal/auth/otoauth2"
 	config "github.com/OliveTin/OliveTin/internal/config"
 	entities "github.com/OliveTin/OliveTin/internal/entities"
 	executor "github.com/OliveTin/OliveTin/internal/executor"
 	installationinfo "github.com/OliveTin/OliveTin/internal/installationinfo"
+	logfilter "github.com/OliveTin/OliveTin/internal/logfilter"
 	"github.com/OliveTin/OliveTin/internal/tpl"
 	connectproto "go.akshayshah.org/connectproto"
 )
@@ -48,7 +51,17 @@ type oliveTinAPI struct {
 
 const maxEventStreamClients = 16
 
+// maxEventStreamClientsPerUser stops one logged-in user from taking every
+// EventStream slot. maxEventStreamClientsPerGuestAddress does the same for
+// guests, counted per remote address. Guests get more because everyone behind
+// a reverse proxy shares one address.
+const (
+	maxEventStreamClientsPerUser         = 4
+	maxEventStreamClientsPerGuestAddress = 8
+)
+
 var errEventStreamClientLimit = errors.New("too many concurrent event stream clients")
+var errEventStreamIdentityLimit = errors.New("too many concurrent event stream clients for this user or address")
 
 // This is used to avoid race conditions when iterating over the connectedClients map.
 // and holds the lock for as minimal time as possible to avoid blocking the API for too long.
@@ -67,6 +80,7 @@ type streamingClient struct {
 	AuthenticatedUser *authpublic.AuthenticatedUser
 	heartbeatStop     chan struct{}
 	heartbeatDone     chan struct{}
+	remoteHost        string
 	heartbeatStopOnce sync.Once
 }
 
@@ -119,14 +133,10 @@ func (api *oliveTinAPI) KillAction(ctx ctx.Context, req *connect.Request[apiv1.K
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s", req.Msg.ExecutionTrackingId))
 	}
 
-	if execReqLogEntry.Binding == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("log entry has no binding for tracking ID %s", req.Msg.ExecutionTrackingId))
-	}
-
-	action := execReqLogEntry.Binding.Action
+	action := api.currentActionForLogEntry(execReqLogEntry)
 
 	if action == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action not found for tracking ID %s", req.Msg.ExecutionTrackingId))
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action for tracking ID %s is no longer in the configuration", req.Msg.ExecutionTrackingId))
 	}
 
 	log.Warnf("Killing execution request by tracking ID: %v", req.Msg.ExecutionTrackingId)
@@ -230,11 +240,19 @@ func (api *oliveTinAPI) applyLocalLoginResult(req *apiv1.LocalUserLoginRequest, 
 			response.Header().Set("Set-Cookie", cookie.String())
 			log.WithFields(log.Fields{"username": user.Username}).Info("LocalUserLogin: User logged in successfully.")
 		} else {
-			log.WithFields(log.Fields{"username": req.Username}).Warn("LocalUserLogin: Password matched but user lookup failed.")
+			log.WithFields(log.Fields{"username": usernameForLog(req.Username)}).Warn("LocalUserLogin: Password matched but user lookup failed.")
 		}
 	} else {
-		log.WithFields(log.Fields{"username": req.Username}).Warn("LocalUserLogin: User login failed.")
+		log.WithFields(log.Fields{"username": usernameForLog(req.Username)}).Warn("LocalUserLogin: User login failed.")
 	}
+}
+
+func passwordCheckError(err error) error {
+	if errors.Is(err, ErrArgon2Busy) {
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	}
+
+	return connect.NewError(connect.CodeInternal, fmt.Errorf("checking password: %w", err))
 }
 
 func (api *oliveTinAPI) LocalUserLogin(ctx ctx.Context, req *connect.Request[apiv1.LocalUserLoginRequest]) (*connect.Response[apiv1.LocalUserLoginResponse], error) {
@@ -242,12 +260,14 @@ func (api *oliveTinAPI) LocalUserLogin(ctx ctx.Context, req *connect.Request[api
 		return connect.NewResponse(&apiv1.LocalUserLoginResponse{Success: false}), nil
 	}
 
+	if err := checkLoginUsernameLength(req.Msg.Username); err != nil {
+		log.WithFields(log.Fields{"username": usernameForLog(req.Msg.Username)}).Warn("LocalUserLogin: Username is too long.")
+		return nil, err
+	}
+
 	match, err := checkUserPassword(api.cfg, req.Msg.Username, req.Msg.Password)
 	if err != nil {
-		if errors.Is(err, ErrArgon2Busy) {
-			return nil, connect.NewError(connect.CodeResourceExhausted, err)
-		}
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("checking password: %w", err))
+		return nil, passwordCheckError(err)
 	}
 	response := connect.NewResponse(&apiv1.LocalUserLoginResponse{Success: match})
 	api.applyLocalLoginResult(req.Msg, response, match, api.cookieSecure(req.Header()))
@@ -394,11 +414,12 @@ func (api *oliveTinAPI) StartActionByGetAndWait(ctx ctx.Context, req *connect.Re
 }
 
 func calculateRateLimitExpires(api *oliveTinAPI, logEntry *executor.InternalLogEntry) string {
-	if logEntry.Binding == nil || logEntry.Binding.Action == nil {
+	binding := api.executor.CurrentBindingForLogEntry(logEntry)
+	if binding == nil {
 		return ""
 	}
 
-	expiryUnix := api.executor.GetTimeUntilAvailable(logEntry.Binding)
+	expiryUnix := api.executor.GetTimeUntilAvailable(binding)
 	if expiryUnix <= 0 {
 		return ""
 	}
@@ -430,8 +451,8 @@ func (api *oliveTinAPI) internalLogEntryToPb(logEntry *executor.InternalLogEntry
 		Arguments:                logEntryArgumentsToProto(logEntry.Arguments),
 	}
 
-	if !pble.ExecutionFinished && logEntry.Binding != nil && logEntry.Binding.Action != nil {
-		pble.CanKill = acl.IsAllowedKill(api.cfg, authenticatedUser, logEntry.Binding.Action)
+	if action := api.currentActionForLogEntry(logEntry); !pble.ExecutionFinished && action != nil {
+		pble.CanKill = acl.IsAllowedKill(api.cfg, authenticatedUser, action)
 	}
 
 	return pble
@@ -477,7 +498,7 @@ func (api *oliveTinAPI) resolveExecutionStatusForView(msg *apiv1.ExecutionStatus
 	if ile == nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s or action ID %s", msg.ExecutionTrackingId, msg.ActionId))
 	}
-	if !isValidLogEntry(ile) || !api.isLogEntryAllowed(ile, user) {
+	if !api.isLogEntryAllowed(ile, user) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("permission denied to view this execution"))
 	}
 	return ile, nil
@@ -509,11 +530,12 @@ func dashboardNavigationTargetsToPb(targets []executor.DashboardNavigationTarget
 }
 
 func (api *oliveTinAPI) executionStatusBackToDashboards(ile *executor.InternalLogEntry) []*apiv1.DashboardNavigationTarget {
-	if ile == nil || ile.Binding == nil {
+	binding := api.executor.CurrentBindingForLogEntry(ile)
+	if binding == nil {
 		return nil
 	}
 
-	return dashboardNavigationTargetsToPb(ile.Binding.OnDashboards)
+	return dashboardNavigationTargetsToPb(binding.OnDashboards)
 }
 
 func (api *oliveTinAPI) ExecutionStatus(ctx ctx.Context, req *connect.Request[apiv1.ExecutionStatusRequest]) (*connect.Response[apiv1.ExecutionStatusResponse], error) {
@@ -713,9 +735,9 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	user := auth.UserFromApiCall(ctx, req, api.cfg)
 
 	pageSize := resolveLogsPageSize(req.Msg.GetPageSize(), api.cfg.LogHistoryPageSize)
-	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
+	logEntries, paging, err := api.executor.GetLogTrackingIdsACL(ctx, api.cfg, user, req.Msg.StartOffset, pageSize, req.Msg.DateFilter, req.Msg.GetFilter())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, connect.NewError(logFilterErrorCode(err), err)
 	}
 	ret := &apiv1.GetLogsResponse{}
 	for _, le := range logEntries {
@@ -728,17 +750,34 @@ func (api *oliveTinAPI) GetLogs(ctx ctx.Context, req *connect.Request[apiv1.GetL
 	return connect.NewResponse(ret), nil
 }
 
-// isValidLogEntry checks if a log entry has all required fields populated.
-func isValidLogEntry(e *executor.InternalLogEntry) bool {
-	return e != nil && e.Binding != nil && e.Binding.Action != nil
+// isLogEntryAllowed checks if a log entry is allowed to be viewed by the user,
+// against the action's current ACLs rather than those it ran with.
+func (api *oliveTinAPI) isLogEntryAllowed(e *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) bool {
+	return api.executor.IsLogEntryAllowed(api.cfg, user, e)
 }
 
-// isLogEntryAllowed checks if a log entry is allowed to be viewed by the user.
-func (api *oliveTinAPI) isLogEntryAllowed(e *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) bool {
-	if user == nil || !isValidLogEntry(e) {
-		return false
+// logFilterErrorCode keeps invalid filters as invalid_argument, and reports a
+// filter that ran out of budget or was cancelled with a matching code.
+func logFilterErrorCode(err error) connect.Code {
+	switch {
+	case errors.Is(err, logfilter.ErrScanBudgetExceeded):
+		return connect.CodeResourceExhausted
+	case errors.Is(err, ctx.Canceled):
+		return connect.CodeCanceled
+	case errors.Is(err, ctx.DeadlineExceeded):
+		return connect.CodeDeadlineExceeded
 	}
-	return acl.IsAllowedLogs(api.cfg, user, e.Binding.Action)
+	return connect.CodeInvalidArgument
+}
+
+// currentActionForLogEntry returns the action a log entry belongs to, as it is
+// configured now, or nil if it has been removed.
+func (api *oliveTinAPI) currentActionForLogEntry(e *executor.InternalLogEntry) *config.Action {
+	binding := api.executor.CurrentBindingForLogEntry(e)
+	if binding == nil {
+		return nil
+	}
+	return binding.Action
 }
 
 func (api *oliveTinAPI) requireLogEntryAllowed(entry *executor.InternalLogEntry, user *authpublic.AuthenticatedUser) error {
@@ -753,7 +792,7 @@ func (api *oliveTinAPI) mayViewExecutionEvent(entry *executor.InternalLogEntry, 
 	if user == nil {
 		return false
 	}
-	return isValidLogEntry(entry) && api.isLogEntryAllowed(entry, user)
+	return api.isLogEntryAllowed(entry, user)
 }
 
 // buildEmptyPageResponse creates a response for an empty page.
@@ -809,9 +848,6 @@ func (api *oliveTinAPI) GetActionLogs(ctx ctx.Context, req *connect.Request[apiv
 func (api *oliveTinAPI) filterLogsByACL(entries []*executor.InternalLogEntry, user *authpublic.AuthenticatedUser) []*executor.InternalLogEntry {
 	filtered := make([]*executor.InternalLogEntry, 0, len(entries))
 	for _, e := range entries {
-		if !isValidLogEntry(e) {
-			continue
-		}
 		if api.isLogEntryAllowed(e, user) {
 			filtered = append(filtered, e)
 		}
@@ -1082,6 +1118,7 @@ func (api *oliveTinAPI) EventStream(ctx ctx.Context, req *connect.Request[apiv1.
 		heartbeatStop:     make(chan struct{}),
 		heartbeatDone:     make(chan struct{}),
 	}
+	client.remoteHost = remoteHost(req.Peer().Addr)
 
 	if err := api.registerStreamingClient(client); err != nil {
 		return connect.NewError(connect.CodeResourceExhausted, err)
@@ -1147,8 +1184,48 @@ func (api *oliveTinAPI) registerStreamingClient(client *streamingClient) error {
 		return errEventStreamClientLimit
 	}
 
+	key, limit := eventStreamLimitKey(client)
+	if api.countStreamingClientsWithKey(key) >= limit {
+		log.WithFields(log.Fields{
+			"limit":    limit,
+			"username": client.AuthenticatedUser.Username,
+		}).Warn("EventStream: rejecting client; per-user or per-address client limit reached")
+		return errEventStreamIdentityLimit
+	}
+
 	api.streamingClients[client] = struct{}{}
 	return nil
+}
+
+// countStreamingClientsWithKey must be called with streamingClientsMutex held.
+func (api *oliveTinAPI) countStreamingClientsWithKey(key string) int {
+	count := 0
+	for existing := range api.streamingClients {
+		if existingKey, _ := eventStreamLimitKey(existing); existingKey == key {
+			count++
+		}
+	}
+	return count
+}
+
+// eventStreamLimitKey groups EventStream clients for the per-identity limit.
+// Logged-in users are keyed by provider and username. Guests are keyed by
+// remote address, or all counted together when the address is not known.
+func eventStreamLimitKey(client *streamingClient) (string, int) {
+	user := client.AuthenticatedUser
+	if user.IsGuest() {
+		return "guest\x00" + client.remoteHost, maxEventStreamClientsPerGuestAddress
+	}
+
+	return "user\x00" + user.Provider + "\x00" + user.Username, maxEventStreamClientsPerUser
+}
+
+func remoteHost(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	return host
 }
 
 func (api *oliveTinAPI) sendEventStreamHeartbeats(client *streamingClient) {
@@ -1483,6 +1560,12 @@ func buildPublicOAuth2ProvidersList(cfg *config.Config) []*apiv1.OAuth2Provider 
 	var publicProviders []*apiv1.OAuth2Provider
 
 	for providerKey, provider := range cfg.AuthOAuth2Providers {
+		if provider == nil {
+			continue
+		}
+
+		provider = otoauth2.CompletedProvider(providerKey, provider)
+
 		publicProviders = append(publicProviders, &apiv1.OAuth2Provider{
 			Title: provider.Title,
 			Icon:  provider.Icon,
@@ -1534,7 +1617,7 @@ func (api *oliveTinAPI) OnOutputChunk(content []byte, executionTrackingId string
 
 func (api *oliveTinAPI) getValidLogEntryForStreaming(executionTrackingId string) *executor.InternalLogEntry {
 	entry, ok := api.executor.GetLog(executionTrackingId)
-	if !ok || !isValidLogEntry(entry) {
+	if !ok {
 		return nil
 	}
 	return entry
@@ -1874,14 +1957,6 @@ func (api *oliveTinAPI) restartActionLogEntry(executionTrackingId string) (*exec
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("execution not found for tracking ID %s", executionTrackingId))
 	}
 
-	if execReqLogEntry.Binding == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("log entry has no binding for tracking ID %s", executionTrackingId))
-	}
-
-	if execReqLogEntry.Binding.Action == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action not found for tracking ID %s", executionTrackingId))
-	}
-
 	return execReqLogEntry, nil
 }
 
@@ -1890,8 +1965,8 @@ func (api *oliveTinAPI) restartActionLogEntry(executionTrackingId string) (*exec
 // action as it is configured now, with its current ACLs, and so that actions
 // removed from the config cannot be restarted.
 func (api *oliveTinAPI) currentBindingForRestart(entry *executor.InternalLogEntry, executionTrackingId string) (*executor.ActionBinding, error) {
-	binding := api.executor.FindBindingByID(entry.Binding.ID)
-	if binding == nil || binding.Action == nil {
+	binding := api.executor.CurrentBindingForLogEntry(entry)
+	if binding == nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("action for tracking ID %s is no longer in the configuration", executionTrackingId))
 	}
 
@@ -1951,9 +2026,12 @@ func GetNewHandler(ex *executor.Executor) (string, http.Handler) {
 		},
 	)
 
-	return apiv1connect.NewOliveTinApiServiceHandler(
+	apiPath, handler := apiv1connect.NewOliveTinApiServiceHandler(
 		server,
 		jsonOpt,
+		connect.WithReadMaxBytes(MaxRequestBodyBytes),
 		connect.WithInterceptors(&loginRequiredInterceptor{api: server}),
 	)
+
+	return apiPath, limitRequestBody(handler)
 }

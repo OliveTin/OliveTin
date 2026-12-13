@@ -3,6 +3,7 @@ package tpl
 import (
 	"encoding/json"
 	"fmt"
+	htmltemplate "html/template"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,6 +31,13 @@ func jsonFunc(v any) (string, error) {
 var tpl = template.New("tpl").
 	Option("missingkey=error").
 	Funcs(template.FuncMap{"Json": jsonFunc})
+
+// Root template for output shown as HTML. html/template escapes each value
+// for where it lands (text, attribute, unquoted attribute, URL, ...). Like
+// tpl, it is cloned before every Parse.
+var htmlTpl = htmltemplate.New("htmlTpl").
+	Option("missingkey=error").
+	Funcs(htmltemplate.FuncMap{"Json": jsonFunc})
 
 type olivetinInfo struct {
 	Build   *installationinfo.BuildInfo
@@ -137,21 +145,7 @@ func ParseTemplateWithActionContext(source string, ent *entities.Entity, args ma
 	source = migrateLegacyArgumentNames(source)
 	source = migrateLegacyEntityProperties(source)
 
-	var entdata any
-
-	if ent != nil {
-		entdata = ent.Data
-	}
-
-	templateVariables := &actionTemplateContext{
-		OliveTin: cachedOliveTinInfo,
-		Env:      cachedEnvMap,
-
-		Arguments:     args,
-		CurrentEntity: entdata,
-	}
-
-	result, err := parseTemplate(source, templateVariables)
+	result, err := parseTemplate(source, newActionTemplateContext(ent, args))
 
 	if isMissingArgumentError, argName := checkMissingArgumentError(err); isMissingArgumentError {
 		return "", fmt.Errorf("required arg not provided: %s", argName)
@@ -162,6 +156,22 @@ func ParseTemplateWithActionContext(source string, ent *entities.Entity, args ma
 	}
 
 	return result, nil
+}
+
+func newActionTemplateContext(ent *entities.Entity, args map[string]string) *actionTemplateContext {
+	var entdata any
+
+	if ent != nil {
+		entdata = ent.Data
+	}
+
+	return &actionTemplateContext{
+		OliveTin: cachedOliveTinInfo,
+		Env:      cachedEnvMap,
+
+		Arguments:     args,
+		CurrentEntity: entdata,
+	}
 }
 
 func checkMissingArgumentError(err error) (bool, string) {
@@ -247,3 +257,75 @@ func ParseTemplateBoolWith(source string, ent *entities.Entity) bool {
 	return tplBool == "true"
 }
 */
+
+// ParseTemplateForHTML renders a template whose result the web UI shows as
+// HTML (display titles, action icons). The template source is operator
+// config and may contain HTML. Entity field values are escaped by
+// html/template for where they land (text, attribute, unquoted attribute,
+// URL, ...), unless allowHtml (config insecureAllowHtml) is set. .Env values
+// come from the operator, like the template, so they are not escaped. If the
+// template cannot be rendered safely, the result is empty.
+func ParseTemplateForHTML(source string, ent *entities.Entity, allowHtml bool) string {
+	if allowHtml || ent == nil || !strings.Contains(source, "{{") {
+		return ParseTemplateOfActionBeforeExec(source, ent)
+	}
+
+	return parseHTMLTemplateOrEmpty(source, ent)
+}
+
+// htmlTemplateContext is actionTemplateContext for html/template, with .Env
+// marked as trusted HTML. There are no arguments when rendering HTML.
+type htmlTemplateContext struct {
+	CurrentEntity any
+	Arguments     map[string]string
+	OliveTin      olivetinInfo
+	Env           map[string]htmltemplate.HTML
+}
+
+func newHTMLTemplateContext(ent *entities.Entity) *htmlTemplateContext {
+	env := make(map[string]htmltemplate.HTML, len(cachedEnvMap))
+
+	for k, v := range cachedEnvMap {
+		env[k] = htmltemplate.HTML(v) // #nosec G203 -- operator environment, trusted like config
+	}
+
+	return &htmlTemplateContext{
+		CurrentEntity: ent.Data,
+		OliveTin:      cachedOliveTinInfo,
+		Env:           env,
+	}
+}
+
+func parseHTMLTemplateOrEmpty(source string, ent *entities.Entity) string {
+	result, err := parseHTMLTemplate(source, newHTMLTemplateContext(ent))
+	if err != nil {
+		log.WithFields(log.Fields{
+			"source": source,
+			"err":    err,
+		}).Errorf("Error parsing HTML template")
+
+		return ""
+	}
+
+	return result
+}
+
+func parseHTMLTemplate(source string, data any) (string, error) {
+	source = migrateLegacyArgumentNames(source)
+	source = migrateLegacyEntityProperties(source)
+
+	clone, err := htmlTpl.Clone()
+	if err != nil {
+		return "", err
+	}
+
+	t, err := clone.Parse(source)
+	if err != nil {
+		return "", err
+	}
+
+	var sb strings.Builder
+	err = t.Execute(&sb, data)
+
+	return sb.String(), err
+}

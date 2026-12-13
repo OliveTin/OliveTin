@@ -31,6 +31,14 @@ func newReloadAuthServer(t *testing.T, content string) *reloadAuthServer {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
+	return newReloadAuthServerAt(t, path)
+}
+
+// newReloadAuthServerAt starts a test server with the config file at path,
+// for tests that need other files (such as includes) next to it.
+func newReloadAuthServerAt(t *testing.T, path string) *reloadAuthServer {
+	t.Helper()
+
 	k, err := config.NewKoanfWithEnvironment()
 	require.NoError(t, err)
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
