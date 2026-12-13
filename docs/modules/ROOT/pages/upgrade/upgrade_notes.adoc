@@ -9,7 +9,7 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#current-action-for-logs-and-queue]
 === Past logs and queued runs follow the action as it is configured now
 
-Who can see an execution's logs and output, or kill it, used to be checked against the action as it was when it ran, including logs loaded from `saveLogs` files. OliveTin now checks the action's current ACLs, looked up by its ID. Removing an action, or removing a group's access to an action, now also hides that action's past logs and output from those users, on the Logs pages, in the execution queue and through the API. Logs of actions that are no longer in the config are not shown to anyone.
+Who can see an execution's logs and output, or kill it, used to be checked against the action as it was when it ran, including logs loaded from `saveLogs` files. OliveTin now checks the action's current ACLs, looked up by its ID. Removing an action, or removing a group's access to an action, now also hides that action's past logs and output from those users, on the Logs pages, in the execution queue and through the API. Logs of actions that are no longer in the config are not shown to anyone, until an action with the same ID is added back.
 
 A run waiting in an action group queue used to run the action as it was when the run was queued, even if the config had been reloaded since. It now runs the current definition of the action, and the ACLs are checked again when it leaves the queue. If the action has been removed, the queued run is blocked and does not run.
 
