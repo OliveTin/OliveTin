@@ -1,12 +1,62 @@
 #!/usr/bin/env bash
 
-olivetin-get-git-repo "$1" "/config/custom-webui/themes/$2"
+# Usage: olivetin-get-theme <git-repo-url>[#<subdirectory>] <theme-folder-name>
+#
+# A "#subdirectory" suffix installs a theme that lives in a folder of a larger
+# repository, such as the PicoCrank supplemental themes:
+#   https://github.com/jamesread/picocrank.git#supplemental-themes/gruvbox-dark-light
+
+SOURCE=$1
+THEME_NAME=$2
+DEST="/config/custom-webui/themes/$THEME_NAME"
+
+REPO="${SOURCE%%#*}"
+SUBDIR=""
+
+if [[ "$SOURCE" == *"#"* ]]; then
+	SUBDIR="${SOURCE#*#}"
+fi
+
+install_from_subdirectory() {
+	# The subdirectory comes from the action's URL argument, so it must not be
+	# able to point outside the cloned repository.
+	if ! [[ "$SUBDIR" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$ ]] || [[ "/$SUBDIR/" == *"/../"* ]]; then
+		echo "Invalid theme subdirectory: $SUBDIR"
+		exit 1
+	fi
+
+	CLONE_DIR=$(realpath "$(mktemp -d)") || exit 1
+	trap 'rm -rf "$CLONE_DIR"' EXIT
+
+	if ! git clone --quiet --depth 1 -- "$REPO" "$CLONE_DIR/repo"; then
+		echo "Could not clone $REPO"
+		exit 1
+	fi
+
+	THEME_SRC=$(realpath -e "$CLONE_DIR/repo/$SUBDIR" 2>/dev/null)
+
+	if [[ "$THEME_SRC" != "$CLONE_DIR/repo/"* ]] || [[ ! -f "$THEME_SRC/theme.css" ]]; then
+		echo "No theme.css found in $SUBDIR of $REPO"
+		exit 1
+	fi
+
+	mkdir -p "$DEST" || exit 1
+	cp -a "$THEME_SRC/." "$DEST/" || exit 1
+
+	echo "Installed theme from $SUBDIR of $REPO into $DEST"
+}
+
+if [[ -n "$SUBDIR" ]]; then
+	install_from_subdirectory
+else
+	olivetin-get-git-repo "$REPO" "$DEST"
+fi
 
 if grep -E -q "^themeName" /config/config.yaml; then
 	echo "Updating theme in config file"
-	sed -i "s/^themeName:.*/themeName: $2/g" /config/config.yaml
+	sed -i "s/^themeName:.*/themeName: $THEME_NAME/g" /config/config.yaml
 else
-	echo "themeName: $2" >> /config/config.yaml
+	echo "themeName: $THEME_NAME" >> /config/config.yaml
 fi
 
 echo "You must restart OliveTin for theme changes to take effect."
