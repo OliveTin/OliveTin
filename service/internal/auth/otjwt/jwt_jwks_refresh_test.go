@@ -166,7 +166,11 @@ func newJwksTestServer(t *testing.T, kid string, pub *rsa.PublicKey) *httptest.S
 	store := jwkset.NewMemoryStorage()
 	require.NoError(t, store.KeyWrite(ctx, mustJWK(t, kid, pub)))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := store.JSONPublic(ctx)
+		raw, err := store.JSONPublic(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		_, _ = w.Write(raw)
 	}))
 	t.Cleanup(srv.Close)
