@@ -22,4 +22,6 @@ Each action must have its own `id`, including actions in included config files. 
 
 An inline dashboard action with the same `id` as an action under `actions:` is not a duplicate. It refers to that action, and the button runs the action from `actions:`.
 
+Each action generated from an entity also gets an ID, made from the action's `id` and the entity's key. In the rare case that an action's `id` is the same as the ID of another action's entity action, both are disabled in the same way, and the Diagnostics page shows an `action_binding_id_collision` error naming the ID. Change the `id` of one of the actions.
+
 
