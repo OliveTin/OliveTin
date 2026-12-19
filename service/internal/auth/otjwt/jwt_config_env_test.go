@@ -26,7 +26,7 @@ func loadJwtConfigFromYaml(t *testing.T, body string) *config.Config {
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := config.DefaultConfig()
-	config.AppendSource(cfg, k, path)
+	require.NoError(t, config.AppendSource(cfg, k, path))
 
 	return cfg
 }

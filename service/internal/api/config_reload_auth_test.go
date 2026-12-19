@@ -44,7 +44,7 @@ func newReloadAuthServerAt(t *testing.T, path string) *reloadAuthServer {
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := config.DefaultConfig()
-	config.AppendSource(cfg, k, path)
+	require.NoError(t, config.AppendSource(cfg, k, path))
 
 	ex := executor.DefaultExecutor(cfg)
 	ex.RebuildActionMap()

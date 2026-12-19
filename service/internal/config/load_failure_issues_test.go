@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func appendSourceFromFile(t *testing.T, basePath string) {
+func appendSourceFromFile(t *testing.T, basePath string) error {
 	t.Helper()
 	k := koanf.New(".")
 	require.NoError(t, k.Load(file.Provider(basePath), yaml.Parser()))
-	config.AppendSource(config.DefaultConfig(), k, basePath)
+	return config.AppendSource(config.DefaultConfig(), k, basePath)
 }
 
 func findStickyIssue(code string) *configissues.Issue {
@@ -41,7 +41,7 @@ func TestAppendSourceReportsUnparseableIncludeFile(t *testing.T) {
 	includePath := filepath.Join(includeDir, "10-broken.yaml")
 	require.NoError(t, os.WriteFile(includePath, []byte("actions: [\n  - title: broken\n"), 0o644))
 
-	appendSourceFromFile(t, basePath)
+	require.ErrorIs(t, appendSourceFromFile(t, basePath), config.ErrIncludedConfigNotLoaded)
 
 	issue := findStickyIssue(configissues.CodeIncludeParse)
 	require.NotNil(t, issue)
@@ -53,7 +53,7 @@ func TestAppendSourceReportsDecodeFailure(t *testing.T) {
 	basePath := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(basePath, []byte("actions: not-a-list-of-actions\n"), 0o644))
 
-	appendSourceFromFile(t, basePath)
+	require.NoError(t, appendSourceFromFile(t, basePath))
 
 	issue := findStickyIssue(configissues.CodeConfigDecode)
 	require.NotNil(t, issue)
@@ -73,11 +73,11 @@ func hasLiveIssue(code string) bool {
 func TestAppendSourceClearsLoadFailuresOnSuccessfulLoad(t *testing.T) {
 	basePath := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(basePath, []byte("actions: not-a-list-of-actions\n"), 0o644))
-	appendSourceFromFile(t, basePath)
+	require.NoError(t, appendSourceFromFile(t, basePath))
 	require.NotNil(t, findStickyIssue(configissues.CodeConfigDecode))
 
 	require.NoError(t, os.WriteFile(basePath, []byte("pageTitle: Fixed\n"), 0o644))
-	appendSourceFromFile(t, basePath)
+	require.NoError(t, appendSourceFromFile(t, basePath))
 
 	assert.Nil(t, findStickyIssue(configissues.CodeConfigDecode))
 }

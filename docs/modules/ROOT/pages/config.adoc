@@ -47,7 +47,7 @@ All configuration options are covered in the solution sections
 [#live-reload]
 == Live reload
 
-When `config.yaml` changes while OliveTin is running, OliveTin loads it again from scratch, together with any included config files. A setting you remove goes back to its default. Settings marked *Live reloadable* in the tables below take effect straight away: for example, new requests that use a user, API key, password, ACL permission or action you have removed are refused. Settings marked *Requires restart* keep their old value until OliveTin restarts. If the new file cannot be loaded, OliveTin keeps the configuration it had and reports the problem on the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page.
+When `config.yaml` changes while OliveTin is running, OliveTin loads it again from scratch, together with any included config files. A setting you remove goes back to its default. Settings marked *Live reloadable* in the tables below take effect straight away: for example, new requests that use a user, API key, password, ACL permission or action you have removed are refused. Settings marked *Requires restart* keep their old value until OliveTin restarts. If the new file, or any included config file, cannot be loaded, for example because of a YAML syntax error, OliveTin keeps the configuration it had and reports the problem on the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page.
 
 If you change a setting that needs a restart, such as an OAuth2 provider's client ID or secret, restart OliveTin.
 

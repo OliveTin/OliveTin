@@ -204,11 +204,13 @@ func configPathExists(configPath string) bool {
 	return found
 }
 
+// A config that cannot be reloaded leaves the running config in place, and the
+// problem is shown on the Diagnostics page, so OliveTin keeps running.
 func reloadConfigFile(configPath string) {
 	if err := config.ReloadFromFile(cfg, config.DefaultConfigWithBasePort(getBasePort()), configPath); err != nil {
 		log.WithFields(log.Fields{
 			"error": err,
-		}).Fatalf("Error reloading config file")
+		}).Errorf("The config file could not be reloaded, so the running config is kept")
 	}
 }
 
@@ -295,7 +297,9 @@ func initConfig(configDir string, watch bool) {
 		return
 	}
 
-	config.AppendSource(cfg, k, baseConfigPath)
+	if err := config.AppendSource(cfg, k, baseConfigPath); err != nil {
+		failConfigLoad("Error loading config: %v", err)
+	}
 }
 
 func initInstallationInfo() {

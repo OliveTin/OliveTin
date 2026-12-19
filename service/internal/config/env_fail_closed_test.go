@@ -29,7 +29,7 @@ func loadFailClosedConfig(t *testing.T, body string) *Config {
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := DefaultConfig()
-	require.True(t, loadSource(cfg, k, path))
+	require.NoError(t, loadSource(cfg, k, path))
 
 	return cfg
 }
@@ -228,7 +228,7 @@ func loadConfigThatFailsToDecode(t *testing.T, body string) *Config {
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := DefaultConfig()
-	require.False(t, loadSource(cfg, k, path))
+	require.Error(t, loadSource(cfg, k, path))
 
 	return cfg
 }
@@ -394,7 +394,7 @@ dashboards:
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := DefaultConfig()
-	require.True(t, loadSource(cfg, k, path))
+	require.NoError(t, loadSource(cfg, k, path))
 
 	secrets := []string{}
 	for _, action := range cfg.Actions {

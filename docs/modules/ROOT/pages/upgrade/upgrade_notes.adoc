@@ -9,7 +9,7 @@ OliveTin releases are published to GitHub, and the release notes are contained t
 [#current-action-for-logs-and-queue]
 === Past logs and queued runs follow the action as it is configured now
 
-*Logs saved by an earlier release for actions without an `id`, and for actions generated from entities, are not shown after you upgrade.* Their IDs change once with this release. Logs of other actions that have an `id` are not affected. To keep an action's logs from now on, give it an `id`.
+*Logs saved by an earlier release for actions without an `id`, and for actions generated from entities, are not shown after you upgrade.* Their IDs change once with this release. Logs of other actions that have an `id` are not affected. To keep an action's logs from now on, give it an `id`. The saved log files are not deleted, but OliveTin does not link them to an action by its title, because another action with the same title, and different ACLs, would then decide who can see them.
 
 Logs are now linked to their action by its ID only, and who can see an execution's logs and output, or kill it, is checked against the action's current ACLs. Removing an action, or a group's access to it, hides its past logs from the users who lose access. Logs of an action that is no longer in the config are shown again if an action with the same ID is added back.
 
@@ -18,6 +18,15 @@ An action without an `id` now gets an ID made from its title, command, `entity`,
 A run waiting in an action group queue now runs the current definition of its action, and is blocked if the action has been removed.
 
 See xref:action_customization/ids.adoc[Action IDs] and xref:config.adoc#live-reload[Live reload].
+
+[#included-config-must-load]
+=== OliveTin does not start, or reload, when an included config file cannot be loaded
+
+An included config file that could not be loaded, for example because of a YAML syntax error, used to be skipped: OliveTin started, or applied a reload, without the actions, dashboards and entities in that file. OliveTin now refuses to start when an included file cannot be loaded, and a reload with such a file is rejected, keeping the running config. The Diagnostics page shows an `include_parse` error naming the file.
+
+A YAML syntax error in `config.yaml` during a reload used to stop OliveTin. It now keeps the running config and shows a `config_decode` error on the Diagnostics page.
+
+This affects you if your include directory has a `.yaml` or `.yml` file that does not load. Fix the file, or move it out of the include directory, before you upgrade. Run `OliveTin -syntaxcheck` to find the file. See xref:reference/includes.adoc[Includes].
 
 [#unset-env-security-settings]
 === Security settings that use an unset environment variable now turn the feature off

@@ -52,7 +52,9 @@ func main() {
 
 	cfg := &config.Config{}
 
-	config.AppendSource(cfg, k, configPath)
+	if err := config.AppendSource(cfg, k, configPath); err != nil {
+		log.Fatalf("Error loading config: %v", err)
+	}
 
 	if *resetPasswords {
 		resetAllPasswords(k, cfg)
