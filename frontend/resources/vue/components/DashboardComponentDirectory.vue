@@ -60,18 +60,19 @@ function navigateToDirectory () {
     flex-grow: 1;
     justify-content: center;
     padding: 0.5em;
-    box-shadow: 0 0 .6em #aaa;
-    background-color: #fff;
+    box-shadow: 0 0 .6em var(--shadow-color, #aaa);
+    background-color: var(--section-bg-color, #fff);
+    color: var(--text-color, inherit);
     border-radius: .7em;
-    border: 1px solid #ccc;
+    border: 1px solid var(--border-color, #ccc);
     cursor: pointer;
     transition: all 0.2s ease;
     font-size: .85em;
 }
 
 .directory-button:hover {
-    background-color: #f5f5f5;
-    border-color: #999;
+    background-color: var(--hover-background-color, #f5f5f5);
+    border-color: color-mix(in srgb, var(--border-color, #ccc) 70%, var(--text-color, #000));
 }
 
 .directory-button .icon {
@@ -85,21 +86,6 @@ function navigateToDirectory () {
     padding: 0.2em;
 }
 
-@media (prefers-color-scheme: dark) {
-    .directory-button {
-        box-shadow: 0 0 .6em #000;
-        background-color: #111;
-        border-color: #000;
-        color: #fff;
-    }
-
-    .directory-button:hover {
-        background-color: #222;
-        border-color: #000;
-        box-shadow: 0 0 6px #444;
-        color: #fff;
-    }
-}
 }
 
 </style>
