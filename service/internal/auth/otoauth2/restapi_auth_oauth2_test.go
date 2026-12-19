@@ -400,10 +400,10 @@ func TestIssueOAuthSessionRotatesAwayFromCSRFState(t *testing.T) {
 func TestCheckUserFromOAuth2CookieUsesSessionCookieOnly(t *testing.T) {
 	h := newTestOAuth2Handler()
 	h.sessions["session-id"] = &oauth2Session{
-		Username:     "alice",
-		Usergroup:    "admins",
-		providerName: "test",
-		createdAt:    time.Now(),
+		Username:          "alice",
+		providerUsergroup: "admins",
+		providerName:      "test",
+		createdAt:         time.Now(),
 	}
 	state, stateCookie := startTestLoginCookie(t, h)
 
@@ -440,10 +440,10 @@ func TestLookupOAuth2UserBySessionRejectsExpiredSession(t *testing.T) {
 func TestOAuth2SessionRejectedAfterProviderRemoved(t *testing.T) {
 	h := newTestOAuth2Handler()
 	h.sessions["sid1"] = &oauth2Session{
-		Username:     "eve",
-		Usergroup:    "admins",
-		providerName: "test",
-		createdAt:    time.Now(),
+		Username:          "eve",
+		providerUsergroup: "admins",
+		providerName:      "test",
+		createdAt:         time.Now(),
 	}
 
 	h.cfg.AuthOAuth2Providers = map[string]*config.OAuth2Provider{}

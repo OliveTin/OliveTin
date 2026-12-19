@@ -90,11 +90,15 @@ type oauth2PendingState struct {
 	ExpiresAt    int64  `json:"e"`
 }
 
+// providerUsergroup is the group the provider gave at login. The provider's
+// addToUsergroup is added each time the session is used, from the live
+// config, so that a reload which changes it applies to users who are already
+// logged in.
 type oauth2Session struct {
-	createdAt    time.Time
-	Username     string
-	Usergroup    string
-	providerName string
+	createdAt         time.Time
+	Username          string
+	providerUsergroup string
+	providerName      string
 }
 
 const (
@@ -519,7 +523,7 @@ func (h *OAuth2Handler) makeRoomForSessionLocked(username, providerName string) 
 	})
 }
 
-func (h *OAuth2Handler) issueOAuthSession(username, usergroup, providerName string) (string, error) {
+func (h *OAuth2Handler) issueOAuthSession(username, providerUsergroup, providerName string) (string, error) {
 	sessionID, err := randString(16)
 	if err != nil {
 		return "", err
@@ -531,10 +535,10 @@ func (h *OAuth2Handler) issueOAuthSession(username, usergroup, providerName stri
 	h.makeRoomForSessionLocked(username, providerName)
 
 	h.sessions[sessionID] = &oauth2Session{
-		createdAt:    time.Now(),
-		Username:     username,
-		Usergroup:    usergroup,
-		providerName: providerName,
+		createdAt:         time.Now(),
+		Username:          username,
+		providerUsergroup: providerUsergroup,
+		providerName:      providerName,
 	}
 
 	return sessionID, nil
@@ -569,9 +573,7 @@ func (h *OAuth2Handler) HandleOAuthCallback(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	usergroup := h.computeUsergroup(userinfo, providerConfig)
-
-	sessionID, err := h.issueOAuthSession(userinfo.Username, usergroup, providerName)
+	sessionID, err := h.issueOAuthSession(userinfo.Username, userinfo.Usergroup, providerName)
 	if err != nil {
 		log.Errorf("Failed to issue OAuth session: %v", err)
 		http.Error(w, "Failed to create session", http.StatusInternalServerError)
@@ -736,7 +738,7 @@ func (h *OAuth2Handler) lookupOAuth2UserBySession(sessionID string) (*authTypes.
 	usable := h.sessionUsable(session)
 	user := &authTypes.AuthenticatedUser{
 		Username:      session.Username,
-		UsergroupLine: session.Usergroup,
+		UsergroupLine: h.sessionUsergroup(session),
 		Provider:      "oauth2",
 		SID:           sessionID,
 	}
@@ -748,6 +750,15 @@ func (h *OAuth2Handler) lookupOAuth2UserBySession(sessionID string) (*authTypes.
 	}
 
 	return user, true
+}
+
+func (h *OAuth2Handler) sessionUsergroup(session *oauth2Session) string {
+	var providerConfig *config.OAuth2Provider
+	if h.cfg != nil {
+		providerConfig = h.cfg.AuthOAuth2Providers[session.providerName]
+	}
+
+	return h.computeUsergroup(&UserInfo{Usergroup: session.providerUsergroup}, providerConfig)
 }
 
 // sessionUsable is false once a session has expired, or once a config reload
