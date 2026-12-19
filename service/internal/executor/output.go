@@ -37,7 +37,7 @@ func (ost *OutputStreamer) Write(o []byte) (n int, err error) {
 // last one.
 func (ost *OutputStreamer) dropOldOutput() {
 	limit := ost.limit()
-	if len(ost.buf) <= 2*limit {
+	if len(ost.buf)-limit <= limit {
 		return
 	}
 

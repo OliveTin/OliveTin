@@ -3,6 +3,7 @@ package executor
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -149,4 +150,16 @@ func TestRunningActionOutputIsVisibleBeforeItFinishes(t *testing.T) {
 
 	require.NoError(t, e.Kill(entry))
 	wg.Wait()
+}
+
+func TestOutputStreamerSurvivesAHugeLimit(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.LogOutputMaxBytes = math.MaxInt/2 + 1
+	streamer := newTestOutputStreamer(cfg)
+
+	require.NotPanics(t, func() {
+		_, err := streamer.Write([]byte("hello\n"))
+		require.NoError(t, err)
+	})
+	assert.Equal(t, "hello\n", streamer.String())
 }
