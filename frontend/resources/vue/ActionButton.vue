@@ -640,19 +640,20 @@ defineExpose({
 		flex-grow: 1;
 		justify-content: center;
 		padding: 0.5em;
-		border: 1px solid #ccc;
+		border: 1px solid var(--border-color, #ccc);
 		border-radius: 4px;
-		background: #fff;
+		background: var(--section-bg-color, #fff);
+		color: var(--text-color, inherit);
 		cursor: pointer;
 		transition: all 0.2s ease;
-		box-shadow: 0 0 .6em #aaa;
+		box-shadow: 0 0 .6em var(--shadow-color, #aaa);
 		font-size: .85em;
 		border-radius: .7em;
 	}
 
 	.action-button button:hover:not(:disabled) {
-		background: #f5f5f5;
-		border-color: #999;
+		background: var(--hover-background-color, #f5f5f5);
+		border-color: color-mix(in srgb, var(--border-color, #ccc) 70%, var(--text-color, #000));
 	}
 
 	.action-button button:disabled {
@@ -720,22 +721,6 @@ defineExpose({
 		height: 0;
 		right: 0;
 		top: 0;
-	}
-
-	@media (prefers-color-scheme: dark) {
-		.action-button button {
-			background: #111;
-			border-color: #000;
-			box-shadow: 0 0 6px #000;
-			color: #fff;
-		}
-
-		.action-button button:hover:not(:disabled) {
-			background: #222;
-			border-color: #000;
-			box-shadow: 0 0 6px #444;
-			color: #fff;
-		}
 	}
 }
 </style>
