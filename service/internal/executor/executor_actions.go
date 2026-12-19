@@ -114,6 +114,11 @@ func (e *Executor) RebuildActionMap() {
 
 	e.MapActionBindingsLock.Unlock()
 
+	// A reload can move a queued action into groups that have room, or remove
+	// it. The queue is otherwise only checked when a run is queued or
+	// finishes, so check it now against the new bindings.
+	e.drainGroupQueue()
+
 	configcheck.Rebuild(e.Cfg, defaultIssues...)
 
 	for _, l := range e.copyListeners() {
