@@ -139,3 +139,22 @@ func checkCall(call *ast.CallNode) error {
 	}
 	return nil
 }
+
+// containsToIncludes turns every contains operator that the text rewrite did
+// not reach, such as "(Output) contains x", into includes(). The built-in
+// operator is case-sensitive and is not charged to the scan budget, so a
+// filter repeating it could search all of a large output many times per log
+// entry.
+type containsToIncludes struct{}
+
+func (containsToIncludes) Visit(node *ast.Node) {
+	binary, ok := (*node).(*ast.BinaryNode)
+	if !ok || binary.Operator != "contains" {
+		return
+	}
+
+	ast.Patch(node, &ast.CallNode{
+		Callee:    &ast.IdentifierNode{Value: "includes"},
+		Arguments: []ast.Node{binary.Left, binary.Right},
+	})
+}

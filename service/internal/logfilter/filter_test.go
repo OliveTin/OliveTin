@@ -78,14 +78,14 @@ func TestIncludesReturnsErrorsForMalformedArguments(t *testing.T) {
 }
 
 func TestHasTagReturnsErrorsForMalformedArguments(t *testing.T) {
-	_, err := hasTag("only-one")
+	_, err := NewEvaluator(t.Context(), nil).hasTag("only-one")
 	require.Error(t, err)
 
-	_, err = hasTag("not-tags", "x")
+	_, err = NewEvaluator(t.Context(), nil).hasTag("not-tags", "x")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "tags")
 
-	_, err = hasTag([]string{"a"}, 123)
+	_, err = NewEvaluator(t.Context(), nil).hasTag([]string{"a"}, 123)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "needle")
 }

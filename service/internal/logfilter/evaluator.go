@@ -18,10 +18,12 @@ const DefaultScanBudget = 256 << 20
 // text than its budget allows.
 var ErrScanBudgetExceeded = errors.New("filter searched too much log output; use a narrower filter or a date filter")
 
-// evalEnv is the environment programs run against. includes() is a field
-// rather than a global function so that it can use per-evaluation state.
+// evalEnv is the environment programs run against. includes() and hasTag()
+// are fields rather than global functions so that they use per-evaluation
+// state: both lowercase record text, which is charged to the scan budget.
 type evalEnv struct {
 	Includes func(params ...any) (any, error) `expr:"includes"`
+	HasTag   func(params ...any) (any, error) `expr:"hasTag"`
 	Record
 }
 
@@ -47,18 +49,18 @@ func NewEvaluator(ctx context.Context, program *vm.Program) *Evaluator {
 }
 
 // Match evaluates the filter against one record.
-func (ev *Evaluator) Match(record Record) (bool, error) {
-	if ev.program == nil {
+func (evaluator *Evaluator) Match(record Record) (bool, error) {
+	if evaluator.program == nil {
 		return true, nil
 	}
-	if err := ev.ctx.Err(); err != nil {
+	if err := evaluator.ctx.Err(); err != nil {
 		return false, err
 	}
 
-	clear(ev.lowered)
-	ev.lowered = ev.lowered[:0]
+	clear(evaluator.lowered)
+	evaluator.lowered = evaluator.lowered[:0]
 
-	return runProgram(ev.program, evalEnv{Record: record, Includes: ev.includes})
+	return runProgram(evaluator.program, evalEnv{Record: record, Includes: evaluator.includes, HasTag: evaluator.hasTag})
 }
 
 func runProgram(program *vm.Program, env evalEnv) (bool, error) {
@@ -75,12 +77,45 @@ func runProgram(program *vm.Program, env evalEnv) (bool, error) {
 	return matched, nil
 }
 
-func (ev *Evaluator) includes(params ...any) (any, error) {
+func (evaluator *Evaluator) includes(params ...any) (any, error) {
 	haystack, needle, err := includesArguments(params)
 	if err != nil {
 		return nil, err
 	}
-	return ev.containsFold(haystack, needle)
+	return evaluator.containsFold(haystack, needle)
+}
+
+func (evaluator *Evaluator) hasTag(params ...any) (any, error) {
+	tags, needle, err := hasTagArguments(params)
+	if err != nil {
+		return nil, err
+	}
+	return evaluator.tagListIncludes(tags, needle)
+}
+
+func hasTagArguments(params []any) ([]string, string, error) {
+	if len(params) < 2 {
+		return nil, "", fmt.Errorf("hasTag expects 2 arguments, got %d", len(params))
+	}
+	tags, ok := params[0].([]string)
+	if !ok {
+		return nil, "", fmt.Errorf("expected []string for tags")
+	}
+	needle, ok := params[1].(string)
+	if !ok {
+		return nil, "", fmt.Errorf("expected string for needle")
+	}
+	return tags, needle, nil
+}
+
+func (evaluator *Evaluator) tagListIncludes(tags []string, needle string) (bool, error) {
+	for _, tag := range tags {
+		found, err := evaluator.containsFold(tag, needle)
+		if found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
 }
 
 func includesArguments(params []any) (string, string, error) {
@@ -98,43 +133,43 @@ func includesArguments(params []any) (string, string, error) {
 	return haystack, needle, nil
 }
 
-func (ev *Evaluator) containsFold(haystack, needle string) (bool, error) {
-	lowerHaystack, err := ev.lower(haystack)
+func (evaluator *Evaluator) containsFold(haystack, needle string) (bool, error) {
+	lowerHaystack, err := evaluator.lower(haystack)
 	if err != nil {
 		return false, err
 	}
-	lowerNeedle, err := ev.lower(needle)
+	lowerNeedle, err := evaluator.lower(needle)
 	if err != nil {
 		return false, err
 	}
-	if err := ev.spend(len(lowerHaystack)); err != nil {
+	if err := evaluator.spend(len(lowerHaystack)); err != nil {
 		return false, err
 	}
 	return strings.Contains(lowerHaystack, lowerNeedle), nil
 }
 
-// lower returns the lowercase form of s, reusing the result when the same
+// lower returns the lowercase form of value, reusing the result when the same
 // string (usually the same field of the current record) was lowercased
 // already. Comparing costs far less than lowercasing again: strings of
 // different lengths are rejected at once.
-func (ev *Evaluator) lower(s string) (string, error) {
-	for _, cached := range ev.lowered {
-		if cached.original == s {
+func (evaluator *Evaluator) lower(value string) (string, error) {
+	for _, cached := range evaluator.lowered {
+		if cached.original == value {
 			return cached.lower, nil
 		}
 	}
-	if err := ev.spend(len(s)); err != nil {
+	if err := evaluator.spend(len(value)); err != nil {
 		return "", err
 	}
 
-	lower := strings.ToLower(s)
-	ev.lowered = append(ev.lowered, loweredString{original: s, lower: lower})
+	lower := strings.ToLower(value)
+	evaluator.lowered = append(evaluator.lowered, loweredString{original: value, lower: lower})
 	return lower, nil
 }
 
-func (ev *Evaluator) spend(n int) error {
-	ev.scanned += int64(n)
-	if ev.scanned > ev.budget {
+func (evaluator *Evaluator) spend(n int) error {
+	evaluator.scanned += int64(n)
+	if evaluator.scanned > evaluator.budget {
 		return ErrScanBudgetExceeded
 	}
 	return nil

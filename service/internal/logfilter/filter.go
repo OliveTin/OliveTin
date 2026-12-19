@@ -52,33 +52,8 @@ func compileNormalized(normalized string) (*vm.Program, error) {
 		expr.AsBool(),
 		expr.DisableAllBuiltins(),
 		expr.MaxNodes(maxFilterNodes),
-		expr.Function("hasTag", hasTag),
+		expr.Patch(containsToIncludes{}),
 	)
-}
-
-func hasTag(params ...any) (any, error) {
-	if len(params) < 2 {
-		return nil, fmt.Errorf("hasTag expects 2 arguments, got %d", len(params))
-	}
-	tags, ok := params[0].([]string)
-	if !ok {
-		return nil, fmt.Errorf("expected []string for tags")
-	}
-	needle, ok := params[1].(string)
-	if !ok {
-		return nil, fmt.Errorf("expected string for needle")
-	}
-	return tagListIncludes(tags, needle), nil
-}
-
-func tagListIncludes(tags []string, needle string) bool {
-	needle = strings.ToLower(needle)
-	for _, tag := range tags {
-		if strings.Contains(strings.ToLower(tag), needle) {
-			return true
-		}
-	}
-	return false
 }
 
 // Matches evaluates a compiled filter against a single log record.

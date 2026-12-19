@@ -23,18 +23,18 @@ func TestGetLogsFilterExpression(t *testing.T) {
 	}
 	cfg.Sanitize()
 
-	ex := executor.DefaultExecutor(cfg)
-	ex.RebuildActionMap()
+	actionExecutor := executor.DefaultExecutor(cfg)
+	actionExecutor.RebuildActionMap()
 
-	updateBinding := ex.FindBindingWithNoEntity(cfg.Actions[0])
-	pingBinding := ex.FindBindingWithNoEntity(cfg.Actions[1])
+	updateBinding := actionExecutor.FindBindingWithNoEntity(cfg.Actions[0])
+	pingBinding := actionExecutor.FindBindingWithNoEntity(cfg.Actions[1])
 	require.NotNil(t, updateBinding)
 	require.NotNil(t, pingBinding)
 
-	ex.SetLog(uuid.NewString(), finishedLogEntry(updateBinding, "Update packages", "Completed"))
-	ex.SetLog(uuid.NewString(), finishedLogEntry(pingBinding, "Ping host", "Blocked"))
+	actionExecutor.SetLog(uuid.NewString(), finishedLogEntry(updateBinding, "Update packages", "Completed"))
+	actionExecutor.SetLog(uuid.NewString(), finishedLogEntry(pingBinding, "Ping host", "Blocked"))
 
-	ts, client := getNewTestServerAndClientWithExecutor(cfg, ex)
+	ts, client := getNewTestServerAndClientWithExecutor(cfg, actionExecutor)
 	defer ts.Close()
 
 	resp, err := client.GetLogs(context.Background(), connect.NewRequest(&apiv1.GetLogsRequest{
@@ -62,19 +62,19 @@ func TestGetLogsFilterStopsAfterScanBudget(t *testing.T) {
 	cfg.Actions = []*config.Action{{Title: "Noisy", Shell: "echo noisy"}}
 	cfg.Sanitize()
 
-	ex := executor.DefaultExecutor(cfg)
-	ex.RebuildActionMap()
-	binding := ex.FindBindingWithNoEntity(cfg.Actions[0])
+	actionExecutor := executor.DefaultExecutor(cfg)
+	actionExecutor.RebuildActionMap()
+	binding := actionExecutor.FindBindingWithNoEntity(cfg.Actions[0])
 	require.NotNil(t, binding)
 
 	output := strings.Repeat("Some Log Line Output\n", 1<<20/21)
 	for range 40 {
 		entry := finishedLogEntry(binding, "Noisy", "Completed")
 		entry.Output = output
-		ex.SetLog(entry.ExecutionTrackingID, entry)
+		actionExecutor.SetLog(entry.ExecutionTrackingID, entry)
 	}
 
-	ts, client := getNewTestServerAndClientWithExecutor(cfg, ex)
+	ts, client := getNewTestServerAndClientWithExecutor(cfg, actionExecutor)
 	defer ts.Close()
 
 	filter := strings.TrimSuffix(strings.Repeat(`includes(Output,"zq")||`, 20), "||")
