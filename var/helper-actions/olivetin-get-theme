@@ -17,6 +17,21 @@ if [[ "$SOURCE" == *"#"* ]]; then
 	SUBDIR="${SOURCE#*#}"
 fi
 
+# Only the selected folder is copied, so a link to anything outside it would
+# arrive broken.
+reject_links_leaving_folder() {
+	local link target
+
+	while IFS= read -r -d '' link; do
+		target=$(realpath -e "$link" 2>/dev/null)
+
+		if [[ "$target" != "$THEME_SRC/"* ]]; then
+			echo "Theme folder $SUBDIR contains a link to a file outside it: ${link#"$THEME_SRC/"}"
+			exit 1
+		fi
+	done < <(find "$THEME_SRC" -type l -print0)
+}
+
 install_from_subdirectory() {
 	# The subdirectory comes from the action's URL argument, so it must not be
 	# able to point outside the cloned repository.
@@ -40,13 +55,15 @@ install_from_subdirectory() {
 		exit 1
 	fi
 
+	reject_links_leaving_folder
+
 	mkdir -p "$DEST" || exit 1
 	cp -a "$THEME_SRC/." "$DEST/" || exit 1
 
 	echo "Installed theme from $SUBDIR of $REPO into $DEST"
 }
 
-if [[ -n "$SUBDIR" ]]; then
+if [[ "$SOURCE" == *"#"* ]]; then
 	install_from_subdirectory
 else
 	olivetin-get-git-repo "$REPO" "$DEST"
