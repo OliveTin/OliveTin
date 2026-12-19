@@ -25,7 +25,7 @@ reject_links_leaving_folder() {
 	while IFS= read -r -d '' link; do
 		target=$(realpath -e "$link" 2>/dev/null)
 
-		if [[ "$target" != "$THEME_SRC/"* ]]; then
+		if [[ "$target" != "$THEME_SRC" && "$target" != "$THEME_SRC/"* ]]; then
 			echo "Theme folder $SUBDIR contains a link to a file outside it: ${link#"$THEME_SRC/"}"
 			exit 1
 		fi
