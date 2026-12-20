@@ -65,7 +65,7 @@ For example, OliveTin's web interface is built on PicoCrank, and these PicoCrank
 | `https://github.com/jamesread/picocrank.git#supplemental-themes/gruvbox-dark-light`
 |===
 
-Running `olivetin-get-theme` again with the same folder name copies the newest version of the theme over the old one.
+Running `olivetin-get-theme` again with the same folder name replaces the installed theme with the newest version. The new version is copied in full before the old one is removed, so if the copy fails, the installed theme is left as it was. Files that you added to the installed theme's folder yourself are removed, so keep your own changes somewhere else.
 
 == Where do I find my themes directory?
 

@@ -32,6 +32,50 @@ reject_links_leaving_folder() {
 	done < <(find "$THEME_SRC" -type l -print0)
 }
 
+# A link may reach its target through the folder's own name, such as
+# theme/pal -> ../theme/palette.css, which breaks once the folder is installed
+# under another name. Each link has already been checked to stay inside the
+# folder, so it is rewritten as the shortest relative path to the same target.
+rebase_links() {
+	local staged=$1 link target relative
+
+	while IFS= read -r -d '' link; do
+		target=$(realpath -e "$link")
+		relative=$(realpath -m --relative-to="$(dirname "$link")" "$target")
+		ln -sfn -- "$relative" "$staged/${link#"$THEME_SRC/"}" || return 1
+	done < <(find "$THEME_SRC" -type l -print0)
+}
+
+# The theme is copied into a new folder beside the installed one, which is
+# only replaced once the copy is complete. Copying over the installed theme
+# could fail partway, for example when a file has become a folder, leaving a
+# mix of old and new files, and would keep files the theme no longer has.
+replace_installed_theme() {
+	local themes_dir staged previous
+
+	themes_dir=$(dirname "$DEST")
+	mkdir -p "$themes_dir" || exit 1
+	staged=$(mktemp -d "$themes_dir/.$THEME_NAME.new-XXXXXX") || exit 1
+	previous="$themes_dir/.$THEME_NAME.old-$$"
+	CLEANUP_DIRS+=("$staged" "$previous")
+
+	if ! cp -a "$THEME_SRC/." "$staged/" || ! rebase_links "$staged"; then
+		echo "Could not copy the theme, so the installed theme was not changed"
+		exit 1
+	fi
+
+	if [[ -e "$DEST" ]] && ! mv -- "$DEST" "$previous"; then
+		echo "Could not replace the installed theme at $DEST"
+		exit 1
+	fi
+
+	if ! mv -- "$staged" "$DEST"; then
+		[[ -e "$previous" ]] && mv -- "$previous" "$DEST"
+		echo "Could not install the theme into $DEST, so the installed theme was kept"
+		exit 1
+	fi
+}
+
 install_from_subdirectory() {
 	# The subdirectory comes from the action's URL argument, so it must not be
 	# able to point outside the cloned repository.
@@ -41,7 +85,8 @@ install_from_subdirectory() {
 	fi
 
 	CLONE_DIR=$(realpath "$(mktemp -d)") || exit 1
-	trap 'rm -rf "$CLONE_DIR"' EXIT
+	CLEANUP_DIRS=("$CLONE_DIR")
+	trap 'rm -rf -- "${CLEANUP_DIRS[@]}"' EXIT
 
 	if ! git clone --quiet --depth 1 -- "$REPO" "$CLONE_DIR/repo"; then
 		echo "Could not clone $REPO"
@@ -56,9 +101,7 @@ install_from_subdirectory() {
 	fi
 
 	reject_links_leaving_folder
-
-	mkdir -p "$DEST" || exit 1
-	cp -a "$THEME_SRC/." "$DEST/" || exit 1
+	replace_installed_theme
 
 	echo "Installed theme from $SUBDIR of $REPO into $DEST"
 }
