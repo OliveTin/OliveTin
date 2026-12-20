@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,7 +20,7 @@ func TestBackupOriginalConfigIsPrivate(t *testing.T) {
 
 	info, err := os.Stat(filepath.Join(dir, "config.original.yaml"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	assertPermissions(t, os.FileMode(0o600), info)
 }
 
 func TestWriteFileAtomicKeepsModeAndLeavesNoTempFile(t *testing.T) {
@@ -36,7 +37,7 @@ func TestWriteFileAtomicKeepsModeAndLeavesNoTempFile(t *testing.T) {
 
 	info, err := os.Stat(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	assertPermissions(t, os.FileMode(0o640), info)
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -159,4 +160,15 @@ func stubChown(t *testing.T, fn func(*os.File, int, int) error) {
 	orig := chownFile
 	chownFile = fn
 	t.Cleanup(func() { chownFile = orig })
+}
+
+// Windows does not have Unix permission bits; Go reports 0666 or 0444 there.
+func assertPermissions(t *testing.T, want os.FileMode, info os.FileInfo) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	assert.Equal(t, want, info.Mode().Perm())
 }

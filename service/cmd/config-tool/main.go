@@ -249,8 +249,12 @@ func replaceFileAtomic(path string, data []byte) error {
 	}
 
 	err = replaceWithTempFile(tmp, path, data)
-	if err != nil {
-		_ = os.Remove(tmp.Name())
+	if err == nil {
+		return nil
+	}
+
+	if removeErr := os.Remove(tmp.Name()); removeErr != nil && !os.IsNotExist(removeErr) {
+		return errors.Join(err, fmt.Errorf("removing temporary file %s: %w", tmp.Name(), removeErr))
 	}
 
 	return err
@@ -268,8 +272,7 @@ func matchOwnerAndMode(tmp *os.File, path string) error {
 
 func replaceWithTempFile(tmp *os.File, path string, data []byte) error {
 	if err := matchOwnerAndMode(tmp, path); err != nil {
-		_ = tmp.Close()
-		return err
+		return errors.Join(err, tmp.Close())
 	}
 
 	if err := writeAndClose(tmp, data); err != nil {
