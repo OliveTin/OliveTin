@@ -3,8 +3,10 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
-[#next-release]
-== Next release (unreleased)
+[#release-3000-24-2]
+== 3000.24.2
+
+See the https://github.com/OliveTin/OliveTin/releases/tag/3000.24.2[3000.24.2 release notes on GitHub] for everything in this release.
 
 [#current-action-for-logs-and-queue]
 === Past logs and queued runs follow the action as it is configured now
