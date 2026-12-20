@@ -172,3 +172,39 @@ func assertPermissions(t *testing.T, want os.FileMode, info os.FileInfo) {
 
 	assert.Equal(t, want, info.Mode().Perm())
 }
+
+func TestFailedBackupLeavesNoPartialBackup(t *testing.T) {
+	dir := t.TempDir()
+	backupPath := filepath.Join(dir, "config.original.yaml")
+
+	original := writeBackupData
+	t.Cleanup(func() { writeBackupData = original })
+	writeBackupData = func(file *os.File, data []byte) error {
+		_, _ = file.Write(data[:3])
+		_ = file.Close()
+		return errors.New("disk full")
+	}
+
+	require.Error(t, writeNewPrivateFile(backupPath, []byte("authLocalUsers: {}\n")))
+
+	_, err := os.Stat(backupPath)
+	assert.True(t, os.IsNotExist(err), "a partial backup would make the next run skip the backup")
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "no temporary file may be left behind")
+}
+
+func TestBackupIsNotReplacedIfItAppearsWhileWriting(t *testing.T) {
+	dir := t.TempDir()
+	backupPath := filepath.Join(dir, "config.original.yaml")
+	require.NoError(t, os.WriteFile(backupPath, []byte("first: true\n"), 0o600))
+
+	require.Error(t, writeNewPrivateFile(backupPath, []byte("second: true\n")))
+
+	data, err := os.ReadFile(backupPath)
+	require.NoError(t, err)
+	assert.Equal(t, "first: true\n", string(data))
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "no temporary file may be left behind")
+}

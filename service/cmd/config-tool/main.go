@@ -201,13 +201,31 @@ func saveConfig(configPath string, k *koanf.Koanf) {
 // The backup holds password hashes and other secrets, so only the owner may
 // read it. O_EXCL refuses to write through a file or link that appeared after
 // the existence check.
+var writeBackupData = writeAndClose
+
+// writeNewPrivateFile writes data to a temporary file and only then links it
+// at path, failing if path exists. A backup that exists is never replaced, so
+// a partly written one would stop every later run from making a backup.
 func writeNewPrivateFile(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
 
-	return writeAndClose(f, data)
+	err = writeBackupData(tmp, data)
+	if err == nil {
+		err = os.Link(tmp.Name(), path)
+	}
+
+	return errors.Join(err, removeIfExists(tmp.Name()))
+}
+
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("removing temporary file %s: %w", path, err)
+	}
+
+	return nil
 }
 
 func writeAndClose(f *os.File, data []byte) error {
@@ -253,11 +271,7 @@ func replaceFileAtomic(path string, data []byte) error {
 		return nil
 	}
 
-	if removeErr := os.Remove(tmp.Name()); removeErr != nil && !os.IsNotExist(removeErr) {
-		return errors.Join(err, fmt.Errorf("removing temporary file %s: %w", tmp.Name(), removeErr))
-	}
-
-	return err
+	return errors.Join(err, removeIfExists(tmp.Name()))
 }
 
 // matchOwnerAndMode sets the owner before the mode, because changing the owner
