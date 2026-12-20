@@ -1,6 +1,7 @@
 package logfilter
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -47,72 +48,17 @@ func compileNormalized(normalized string) (*vm.Program, error) {
 	}
 
 	return expr.Compile(normalized,
-		expr.Env(Record{}),
+		expr.Env(evalEnv{}),
 		expr.AsBool(),
 		expr.DisableAllBuiltins(),
 		expr.MaxNodes(maxFilterNodes),
-		expr.Function("includes", includes),
-		expr.Function("hasTag", hasTag),
+		expr.Patch(containsToIncludes{}),
 	)
 }
 
-func includes(params ...any) (any, error) {
-	if len(params) < 2 {
-		return nil, fmt.Errorf("includes expects 2 arguments, got %d", len(params))
-	}
-	haystack, ok := params[0].(string)
-	if !ok {
-		return nil, fmt.Errorf("expected string for haystack")
-	}
-	needle, ok := params[1].(string)
-	if !ok {
-		return nil, fmt.Errorf("expected string for needle")
-	}
-	return strings.Contains(strings.ToLower(haystack), strings.ToLower(needle)), nil
-}
-
-func hasTag(params ...any) (any, error) {
-	if len(params) < 2 {
-		return nil, fmt.Errorf("hasTag expects 2 arguments, got %d", len(params))
-	}
-	tags, ok := params[0].([]string)
-	if !ok {
-		return nil, fmt.Errorf("expected []string for tags")
-	}
-	needle, ok := params[1].(string)
-	if !ok {
-		return nil, fmt.Errorf("expected string for needle")
-	}
-	return tagListIncludes(tags, needle), nil
-}
-
-func tagListIncludes(tags []string, needle string) bool {
-	needle = strings.ToLower(needle)
-	for _, tag := range tags {
-		if strings.Contains(strings.ToLower(tag), needle) {
-			return true
-		}
-	}
-	return false
-}
-
-// Matches evaluates a compiled filter against a log record.
+// Matches evaluates a compiled filter against a single log record.
 func Matches(program *vm.Program, record Record) (bool, error) {
-	if program == nil {
-		return true, nil
-	}
-
-	result, err := expr.Run(program, record)
-	if err != nil {
-		return false, err
-	}
-
-	matched, ok := result.(bool)
-	if !ok {
-		return false, fmt.Errorf("filter expression must return a boolean")
-	}
-
-	return matched, nil
+	return NewEvaluator(context.Background(), program).Match(record)
 }
 
 func normalizeExpression(expression string) string {

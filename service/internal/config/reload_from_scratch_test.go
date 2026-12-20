@@ -29,7 +29,7 @@ func loadReloadTestConfig(t *testing.T, content string) (*config.Config, string)
 	require.NoError(t, k.Load(file.Provider(path), yaml.Parser()))
 
 	cfg := config.DefaultConfig()
-	config.AppendSource(cfg, k, path)
+	require.NoError(t, config.AppendSource(cfg, k, path))
 
 	return cfg, path
 }
@@ -238,7 +238,7 @@ actions:
 func TestReloadKeepsLiveConfigWhenNewConfigCannotBeDecoded(t *testing.T) {
 	cfg, path := loadReloadTestConfig(t, reloadTestUsers)
 
-	reloadTestConfig(t, cfg, path, `
+	rejectedReloadTestConfig(t, cfg, path, `
 authLocalUsers:
   enabled: true
   users: not-a-list-of-users

@@ -193,7 +193,7 @@ func buildAction(actionBinding *executor.ActionBinding, rr *DashboardRenderReque
 	btn := apiv1.Action{
 		BindingId:                binding.ID,
 		Title:                    tpl.ParseTemplateOfActionBeforeExec(action.Title, binding.Entity),
-		Icon:                     tpl.ParseTemplateOfActionBeforeExec(action.Icon, binding.Entity),
+		Icon:                     tpl.ParseTemplateForHTML(action.Icon, binding.Entity, rr.cfg.InsecureAllowHtml),
 		CanExec:                  acl.IsAllowedExec(rr.cfg, rr.AuthenticatedUser, action) && executor.IsActionEnabled(action, binding.Entity),
 		PopupOnStart:             action.OnClick,
 		Order:                    int32(binding.ConfigOrder),

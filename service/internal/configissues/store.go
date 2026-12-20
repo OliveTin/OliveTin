@@ -63,6 +63,14 @@ func ReportSticky(issue Issue) {
 	sticky = append(sticky, issue)
 }
 
+// ReplaceSticky sets the sticky load-time issues, for example to go back to
+// those of the live config when a reload is rejected.
+func ReplaceSticky(issues []Issue) {
+	stickyMu.Lock()
+	defer stickyMu.Unlock()
+	sticky = append([]Issue(nil), issues...)
+}
+
 // CopySticky returns a copy of sticky load-time issues.
 func CopySticky() []Issue {
 	stickyMu.Lock()

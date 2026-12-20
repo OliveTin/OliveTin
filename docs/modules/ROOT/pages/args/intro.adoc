@@ -10,6 +10,21 @@ Examples of valid argument names are `{{ personName }}`, `{{ customer_number }}`
 * numbers are allowed (argument names can also start with numbers)
 * all other characters are invalid for argument names.
 
+Some names are reserved, and cannot be used for arguments. See <<reserved-names,Reserved argument names>>.
+
+[#reserved-names]
+== Reserved argument names
+
+OliveTin passes every argument to the command as an environment variable, named after the argument in upper case (see xref:args/env.adoc[Environment variables]). An argument must not replace an environment variable that changes how the shell, the dynamic linker or a language runtime finds and runs programs. These argument names are not allowed, in any mix of upper and lower case:
+
+* `PATH`, `IFS`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `PS4`, `SHELLOPTS`, `BASHOPTS`
+* `PYTHONPATH`, `PERL5LIB`, `NODE_OPTIONS`
+* any name that starts with `LD_` or `DYLD_`, such as `ld_preload`
+
+An action with one of these argument names does not run. The Diagnostics page shows an `arg_name_reserved_env` error for it, and each attempt to run it is logged with the reason. Rename the argument, for example `path` to `target_path`, and change the templates that use it.
+
+Names that start with `ot_` are also reserved, for the xref:args/env.adoc#execution-request-variables[execution request variables].
+
 [#arg-descriptions]
 == Argument descriptions
 

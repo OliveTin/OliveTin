@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -51,7 +52,9 @@ func main() {
 
 	cfg := &config.Config{}
 
-	config.AppendSource(cfg, k, configPath)
+	if err := config.AppendSource(cfg, k, configPath); err != nil {
+		log.Fatalf("Error loading config: %v", err)
+	}
 
 	if *resetPasswords {
 		resetAllPasswords(k, cfg)
@@ -76,7 +79,7 @@ func backupOriginalConfig(configPath string) {
 	if err != nil {
 		log.Fatalf("Error reading config for backup: %v", err)
 	}
-	err = os.WriteFile(originalConfigPath, data, 0644)
+	err = writeNewPrivateFile(originalConfigPath, data)
 	if err != nil {
 		log.Fatalf("Error writing backup config: %v", err)
 	}
@@ -187,10 +190,108 @@ func saveConfig(configPath string, k *koanf.Koanf) {
 		log.Fatalf("Error marshalling config: %v", err)
 	}
 
-	err = os.WriteFile(configPath, out, 0644)
+	err = writeFileAtomic(configPath, out)
 	if err != nil {
 		log.Fatalf("Error saving config: %v", err)
 	}
 
 	log.Infof("Config saved to %s", configPath)
+}
+
+// The backup holds password hashes and other secrets, so only the owner may
+// read it. O_EXCL refuses to write through a file or link that appeared after
+// the existence check.
+var writeBackupData = writeAndClose
+
+// writeNewPrivateFile writes data to a temporary file and only then links it
+// at path, failing if path exists. A backup that exists is never replaced, so
+// a partly written one would stop every later run from making a backup.
+func writeNewPrivateFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+
+	err = writeBackupData(tmp, data)
+	if err == nil {
+		err = os.Link(tmp.Name(), path)
+	}
+
+	return errors.Join(err, removeIfExists(tmp.Name()))
+}
+
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("removing temporary file %s: %w", path, err)
+	}
+
+	return nil
+}
+
+func writeAndClose(f *os.File, data []byte) error {
+	_, err := f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+
+	return errors.Join(err, f.Close())
+}
+
+// existingFileMode returns the permissions of path, or 0600 if it does not exist.
+func existingFileMode(path string) os.FileMode {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0o600
+	}
+
+	return info.Mode().Perm()
+}
+
+// writeFileAtomic writes to a temporary file in the same directory and renames
+// it over path, so the config is never left half written. The file keeps its
+// current permissions and owner. If path is a symlink, the file it points to
+// is replaced and the link is kept.
+func writeFileAtomic(path string, data []byte) error {
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+
+	return replaceFileAtomic(target, data)
+}
+
+func replaceFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+
+	err = replaceWithTempFile(tmp, path, data)
+	if err == nil {
+		return nil
+	}
+
+	return errors.Join(err, removeIfExists(tmp.Name()))
+}
+
+// matchOwnerAndMode sets the owner before the mode, because changing the owner
+// can clear setuid and setgid bits.
+func matchOwnerAndMode(tmp *os.File, path string) error {
+	if err := keepOwner(tmp, path); err != nil {
+		return fmt.Errorf("cannot keep the owner of %s, so it was not changed: %w", path, err)
+	}
+
+	return tmp.Chmod(existingFileMode(path))
+}
+
+func replaceWithTempFile(tmp *os.File, path string, data []byte) error {
+	if err := matchOwnerAndMode(tmp, path); err != nil {
+		return errors.Join(err, tmp.Close())
+	}
+
+	if err := writeAndClose(tmp, data); err != nil {
+		return err
+	}
+
+	return os.Rename(tmp.Name(), path)
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/MicahParks/jwkset"
 	"github.com/MicahParks/keyfunc/v3"
+	"github.com/OliveTin/OliveTin/internal/config"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func TestInitRemoteJwksKeepsBackgroundContext(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	k, err := initRemoteJwks(srv.URL)
+	k, err := initRemoteJwks(context.Background(), srv.URL)
 	require.NoError(t, err)
 	require.NotNil(t, k)
 }
@@ -157,4 +158,85 @@ func mustSignJWT(t *testing.T, privateKey *rsa.PrivateKey, kid string) string {
 	signed, err := token.SignedString(privateKey)
 	require.NoError(t, err)
 	return signed
+}
+
+func newJwksTestServer(t *testing.T, kid string, pub *rsa.PublicKey) *httptest.Server {
+	t.Helper()
+	ctx := context.Background()
+	store := jwkset.NewMemoryStorage()
+	require.NoError(t, store.KeyWrite(ctx, mustJWK(t, kid, pub)))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := store.JSONPublic(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(raw)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func resetJwksCacheForTest(t *testing.T) {
+	t.Helper()
+	reset := func() {
+		jwks.mu.Lock()
+		jwks.resetLocked("")
+		jwks.mu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
+func TestJwksVerifierFollowsCertsURLChange(t *testing.T) {
+	resetJwksCacheForTest(t)
+
+	privA, pubA := mustGenerateRSAKey(t)
+	privB, pubB := mustGenerateRSAKey(t)
+	srvA := newJwksTestServer(t, "a", pubA)
+	srvB := newJwksTestServer(t, "b", pubB)
+
+	cfg := config.DefaultConfig()
+	cfg.AuthJwtCertsURL = srvA.URL
+	cfg.AuthJwtClaimUsername = "sub"
+
+	require.NotNil(t, parseJwt(cfg, mustSignJWT(t, privA, "a")), "token from the configured JWKS URL must be accepted")
+
+	cfg.AuthJwtCertsURL = srvB.URL
+
+	assert.Nil(t, parseJwt(cfg, mustSignJWT(t, privA, "a")), "token from the old JWKS URL must be rejected after the URL changes")
+	assert.NotNil(t, parseJwt(cfg, mustSignJWT(t, privB, "b")), "token from the new JWKS URL must be accepted")
+}
+
+func TestJwksVerifierRetriesAfterFailedBuild(t *testing.T) {
+	oldBuild, oldInterval := buildJwksVerifier, jwksRetryInterval
+	t.Cleanup(func() { buildJwksVerifier, jwksRetryInterval = oldBuild, oldInterval })
+
+	attempts := 0
+	buildJwksVerifier = func(ctx context.Context, certsURL string) (keyfunc.Keyfunc, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, assert.AnError
+		}
+		return initRemoteJwks(ctx, certsURL)
+	}
+
+	_, pub := mustGenerateRSAKey(t)
+	srv := newJwksTestServer(t, "k", pub)
+
+	var cache jwksCache
+	t.Cleanup(func() { cache.resetLocked("") })
+
+	jwksRetryInterval = time.Hour
+	_, err := cache.get(srv.URL)
+	require.Error(t, err)
+	_, err = cache.get(srv.URL)
+	require.Error(t, err, "a failure is remembered until the retry interval passes")
+	assert.Equal(t, 1, attempts)
+
+	jwksRetryInterval = 0
+	verifier, err := cache.get(srv.URL)
+	require.NoError(t, err, "a failed build must be retried once the retry interval passes")
+	assert.NotNil(t, verifier)
+	assert.Equal(t, 2, attempts)
 }

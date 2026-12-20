@@ -76,6 +76,8 @@ defaultPermissions:
 
 In the example above, all users will start off with the permissions to only see action logs - but will not be able to view or execute actions.
 
+The `logs` and `kill` permissions are checked against the action as it is configured now, not as it was when it ran. Removing an action, or an ACL from an action, also hides its past logs and output from the users who lose access.
+
 It is then possible to add an "admins" ACL on top of every action. In the example below, we define one extra ACL called "admins", which matches any users with the usergroup also called "admins". This ACL will then be applied to all actions, and will allow users in the "admins" usergroup to view and execute the action.
 
 [source,yaml]

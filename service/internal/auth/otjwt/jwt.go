@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
 	authTypes "github.com/OliveTin/OliveTin/internal/auth/authpublic"
@@ -56,7 +57,7 @@ func getClaimsFromJwtToken(cfg *config.Config, jwtString string) (jwt.MapClaims,
 }
 
 func parseJwtTokenWithRemoteKey(cfg *config.Config, jwtToken string) (*jwt.Token, error) {
-	err := initJwks(cfg)
+	verifier, err := jwks.get(cfg.AuthJwtCertsURL)
 
 	if err != nil {
 		log.Errorf("jwt init JWKS failure: %v", err)
@@ -64,16 +65,83 @@ func parseJwtTokenWithRemoteKey(cfg *config.Config, jwtToken string) (*jwt.Token
 	}
 
 	opts := parserOptionsWithAudience(cfg)
-	return jwt.Parse(jwtToken, jwksVerifier.Keyfunc, opts...)
+	return jwt.Parse(jwtToken, verifier.Keyfunc, opts...)
 }
 
 var (
-	jwksVerifier keyfunc.Keyfunc
-	jwksOnce     sync.Once
-	jwksInitErr  error
+	jwks jwksCache
 
 	localKey localKeyCache
 )
+
+// jwksRetryInterval is how long a failure to set up the JWKS verifier is
+// remembered before the next request tries again.
+var jwksRetryInterval = 10 * time.Second
+
+// buildJwksVerifier is a variable so tests can count or fail verifier builds.
+var buildJwksVerifier = initRemoteJwks
+
+// jwksCache holds the JWKS verifier for one URL. When the configured URL
+// changes (for example on a config reload) the old verifier is stopped and a
+// new one is built for the new URL, so keys from the old URL stop being
+// trusted. A failure to build the verifier is retried after jwksRetryInterval.
+type jwksCache struct {
+	verifier keyfunc.Keyfunc
+	err      error
+	cancel   context.CancelFunc
+	failedAt time.Time
+	url      string
+	mu       sync.Mutex
+}
+
+func (c *jwksCache) get(certsURL string) (keyfunc.Keyfunc, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.url != certsURL {
+		c.resetLocked(certsURL)
+	}
+
+	if c.verifier != nil {
+		return c.verifier, nil
+	}
+
+	if c.err != nil && time.Since(c.failedAt) < jwksRetryInterval {
+		return nil, c.err
+	}
+
+	return c.buildLocked()
+}
+
+func (c *jwksCache) resetLocked(certsURL string) {
+	if c.cancel != nil {
+		c.cancel()
+	}
+
+	c.url = certsURL
+	c.verifier = nil
+	c.cancel = nil
+	c.err = nil
+	c.failedAt = time.Time{}
+}
+
+func (c *jwksCache) buildLocked() (keyfunc.Keyfunc, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	verifier, err := buildJwksVerifier(ctx, c.url)
+
+	if err != nil {
+		cancel()
+		c.err = err
+		c.failedAt = time.Now()
+		return nil, err
+	}
+
+	c.verifier = verifier
+	c.cancel = cancel
+	c.err = nil
+
+	return verifier, nil
+}
 
 // Operators rotate the local public key by replacing the file at the same
 // path, for example when a Kubernetes or Docker secret is updated, so the file
@@ -118,27 +186,13 @@ func (c *localKeyCache) clearLocked() {
 	c.key = nil
 }
 
-func initJwks(cfg *config.Config) error {
-	jwksOnce.Do(func() {
-		if cfg.AuthJwtCertsURL != "" {
-			var err error
-			jwksVerifier, err = initRemoteJwks(cfg.AuthJwtCertsURL)
-
-			if err != nil {
-				log.Errorf("Init JWKS Failure: %v", err)
-				jwksInitErr = err
-			}
-		}
-	})
-	return jwksInitErr
-}
-
 // initRemoteJwks creates a JWKS verifier whose background refresh outlives the
 // calling request. keyfunc.NewDefaultCtx stops refreshing when its context is
 // cancelled; a WithTimeout/defer-cancel around the initial fetch permanently
-// freezes the keyset (GHSA-gp3q-q8qg-j4xf).
-func initRemoteJwks(certsURL string) (keyfunc.Keyfunc, error) {
-	return keyfunc.NewDefaultCtx(context.Background(), []string{certsURL})
+// freezes the keyset (GHSA-gp3q-q8qg-j4xf). ctx is only cancelled when the
+// verifier is replaced because the URL changed.
+func initRemoteJwks(ctx context.Context, certsURL string) (keyfunc.Keyfunc, error) {
+	return keyfunc.NewDefaultCtx(ctx, []string{certsURL})
 }
 
 func readLocalPublicKey(cfg *config.Config) (*rsa.PublicKey, error) {

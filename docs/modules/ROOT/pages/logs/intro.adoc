@@ -15,7 +15,7 @@ Each log entry includes:
 
 Use the **Logs** link in the navigation to open the list view. From there you can:
 
-* Search and filter executions
+* Search and filter executions. A search stops with an error if it has to look through more than about 256 MiB of log output; pick a date in the xref:logs/calendar.adoc[calendar view] first to search fewer logs.
 * Open the xref:logs/calendar.adoc[calendar view] to browse by date
 * Open the xref:logs/queue.adoc[queue view] when executions are waiting for a concurrency slot
 * Click an action title to see full output, timing, and exit status

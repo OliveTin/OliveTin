@@ -106,7 +106,13 @@ func (u *AuthenticatedUser) matchesAcl(acl *config.AccessControlList, usergroupS
 	return slices.Contains(acl.MatchUsernames, u.Username) || u.MatchesUsergroupAcl(acl.MatchUsergroups, usergroupSep)
 }
 
+// A guest who must log in gets an empty policy, so the login page does not
+// show the version number, the config issue count or the log list.
 func getEffectivePolicy(cfg *config.Config, u *AuthenticatedUser) *config.ConfigurationPolicy {
+	if u.MustLogIn(cfg) {
+		return &config.ConfigurationPolicy{}
+	}
+
 	ret := &config.ConfigurationPolicy{
 		ShowDiagnostics:   cfg.DefaultPolicy.ShowDiagnostics,
 		ShowLogList:       cfg.DefaultPolicy.ShowLogList,

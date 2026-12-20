@@ -95,7 +95,7 @@ clean:
 	$(call delete-files,gen)
 
 config-tool:
-	cd service && go run cmd/config-tool/main.go
+	cd service && go run ./cmd/config-tool
 
 screenshots:
 	$(MAKE) -wC var/marketing/screenshots

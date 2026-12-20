@@ -46,7 +46,7 @@ actions:
 
 	// Create config struct and load it
 	cfg := &Config{}
-	AppendSource(cfg, k, tmpFile.Name())
+	require.NoError(t, AppendSource(cfg, k, tmpFile.Name()))
 
 	// Test that authLocalUsers was loaded correctly
 	assert.True(t, cfg.AuthLocalUsers.Enabled, "AuthLocalUsers should be enabled")
@@ -94,7 +94,7 @@ actions:
 	require.NoError(t, err, "Should load config file")
 
 	cfg := &Config{}
-	AppendSource(cfg, k, tmpFile.Name())
+	require.NoError(t, AppendSource(cfg, k, tmpFile.Name()))
 
 	assert.True(t, cfg.AuthLocalUsers.Enabled, "AuthLocalUsers should be enabled")
 	assert.Empty(t, cfg.AuthLocalUsers.Users, "Should have 0 users")
@@ -129,7 +129,7 @@ actions:
 	require.NoError(t, err, "Should load config file")
 
 	cfg := &Config{}
-	AppendSource(cfg, k, tmpFile.Name())
+	require.NoError(t, AppendSource(cfg, k, tmpFile.Name()))
 
 	assert.False(t, cfg.AuthLocalUsers.Enabled, "AuthLocalUsers should be disabled")
 	assert.Len(t, cfg.AuthLocalUsers.Users, 1, "Should still load users even when disabled")
@@ -160,7 +160,7 @@ actions:
 	require.NoError(t, err, "Should load config file")
 
 	cfg := &Config{}
-	AppendSource(cfg, k, tmpFile.Name())
+	require.NoError(t, AppendSource(cfg, k, tmpFile.Name()))
 
 	// Should have default values
 	assert.False(t, cfg.AuthLocalUsers.Enabled, "AuthLocalUsers should be disabled by default")

@@ -13,6 +13,8 @@ include: config.d
 
 This will include all config files in the <config dir>/config.d/ directory.
 
+Every `.yaml` and `.yml` file in the directory must load. If one cannot be loaded, for example because of a YAML syntax error, OliveTin does not start, and a xref:config.adoc#live-reload[live reload] is rejected, keeping the running config. The Diagnostics page shows an `include_parse` error naming the file. See xref:upgrade/upgrade_notes.adoc#included-config-must-load[Upgrade Notes].
+
 == Include Logic
 
 Files are included in alphabetical order based on their filenames. This allows you to control the order of inclusion by naming your files accordingly. For example;

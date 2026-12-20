@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -20,6 +22,7 @@ func (cfg *Config) Sanitize() {
 	cfg.sanitizeAuthRequireGuestsToLogin()
 	cfg.sanitizeLogHistoryPageSize()
 	cfg.sanitizeLogHistoryLimit()
+	cfg.sanitizeLogOutputMaxBytes()
 	cfg.sanitizeLocalUsers()
 	cfg.sanitizeSecurityHeaders()
 	cfg.sanitizeOnClickDefaults()
@@ -31,6 +34,8 @@ func (cfg *Config) Sanitize() {
 	}
 
 	cfg.sanitizeDashboardsForInlineActions()
+	cfg.assignStableActionIDs()
+	cfg.reportPendingActionIssues()
 
 	cfg.sanitizeActionGroups()
 	cfg.sanitizeEntities()
@@ -265,7 +270,7 @@ func (action *Action) sanitize(cfg *Config) {
 	action.Icon = lookupHTMLIcon(action.Icon, cfg.DefaultIconForActions)
 	migrateActionOnClick(action)
 	action.sanitizeJustification()
-	action.reportUnknownOnClick(cfg)
+	cfg.reportUnknownOnClick(action)
 	action.OnClick = sanitizeOnClick(action.OnClick, cfg)
 	action.PopupOnStart = action.OnClick
 
@@ -276,8 +281,33 @@ func (action *Action) sanitize(cfg *Config) {
 	action.Groups = dedupeStrings(action.Groups)
 
 	for idx := range action.Arguments {
-		action.Arguments[idx].sanitize(action)
+		action.Arguments[idx].sanitize(cfg, action)
 	}
+}
+
+// pendingActionIssue is an issue about an action held in
+// Config.pendingActionIssues until Sanitize has given the action its final ID.
+type pendingActionIssue struct {
+	action *Action
+	issue  configissues.Issue
+}
+
+// reportActionIssue records an issue about an action, to be reported by
+// reportPendingActionIssues once every action has its final ID. An action
+// without an id is given a stable ID only after all actions, inline dashboard
+// actions included, have been sanitized, so an issue that took the ID earlier
+// would name an ID that no action has, and be hidden from everyone.
+func (cfg *Config) reportActionIssue(action *Action, issue configissues.Issue) {
+	cfg.pendingActionIssues = append(cfg.pendingActionIssues, pendingActionIssue{action: action, issue: issue})
+}
+
+func (cfg *Config) reportPendingActionIssues() {
+	for _, pending := range cfg.pendingActionIssues {
+		pending.issue.ActionID = pending.action.ID
+		configissues.ReportSticky(pending.issue)
+	}
+
+	cfg.pendingActionIssues = nil
 }
 
 func dedupeStrings(values []string) []string {
@@ -364,6 +394,13 @@ func (cfg *Config) sanitizeLogHistoryLimit() {
 	if cfg.LogHistoryLimit < MinimumLogHistoryLimit {
 		log.Warnf("logHistoryLimit %d is too low, setting it to %d", cfg.LogHistoryLimit, MinimumLogHistoryLimit)
 		cfg.LogHistoryLimit = MinimumLogHistoryLimit
+	}
+}
+
+func (cfg *Config) sanitizeLogOutputMaxBytes() {
+	if cfg.LogOutputMaxBytes <= 0 {
+		log.Warnf("logOutputMaxBytes %d is not valid, setting it to %d", cfg.LogOutputMaxBytes, DefaultLogOutputMaxBytes)
+		cfg.LogOutputMaxBytes = DefaultLogOutputMaxBytes
 	}
 }
 
@@ -488,7 +525,8 @@ func expandEnvTemplate(source string) (string, error) {
 }
 
 func getActionID(action *Action) string {
-	if action.ID == "" {
+	if action.ID == "" || action.idGenerated {
+		action.idGenerated = true
 		return uuid.NewString()
 	}
 
@@ -527,18 +565,17 @@ func sanitizeOnClick(raw string, cfg *Config) string {
 	return cfg.DefaultOnClick
 }
 
-func (action *Action) reportUnknownOnClick(cfg *Config) {
+func (cfg *Config) reportUnknownOnClick(action *Action) {
 	// On a second sanitize pass, an action's onclick may already hold the
 	// (separately reported) defaultOnClick value.
 	if isKnownOnClick(action.OnClick) || action.OnClick == cfg.DefaultOnClick {
 		return
 	}
 
-	configissues.ReportSticky(configissues.Issue{
+	cfg.reportActionIssue(action, configissues.Issue{
 		Severity:    configissues.SeverityWarning,
 		Code:        configissues.CodeOnClickUnknown,
 		Message:     fmt.Sprintf("Unknown onclick value %q, using defaultOnClick (%q) instead", action.OnClick, cfg.DefaultOnClick),
-		ActionID:    action.ID,
 		ActionTitle: action.Title,
 		Source:      action.OnClick,
 		ConfigFile:  action.SourceFile,
@@ -601,7 +638,7 @@ func (cfg *Config) sanitizeOnClickDefaults() {
 	cfg.DefaultPopupOnStart = cfg.DefaultOnClick
 }
 
-func (arg *ActionArgument) sanitize(action *Action) {
+func (arg *ActionArgument) sanitize(cfg *Config, action *Action) {
 	if arg.Title == "" {
 		arg.Title = arg.Name
 	}
@@ -612,24 +649,95 @@ func (arg *ActionArgument) sanitize(action *Action) {
 		}
 	}
 
-	arg.sanitizeNoType(action)
+	arg.sanitizeNoType(cfg, action)
 	// Checklist configuration problems are reported by configcheck.
 }
 
-func (arg *ActionArgument) sanitizeNoType(action *Action) {
+func (arg *ActionArgument) sanitizeNoType(cfg *Config, action *Action) {
 	if len(arg.Choices) == 0 && arg.Type == "" {
-		issue := configissues.Issue{
+		cfg.reportActionIssue(action, configissues.Issue{
 			Severity:     configissues.SeverityWarning,
 			Code:         configissues.CodeArgTypeUnset,
 			Message:      "Argument type isn't set, will default to 'ascii' but this may not be safe",
 			ArgumentName: arg.Name,
-		}
-		if action != nil {
-			issue.ActionID = action.ID
-			issue.ActionTitle = action.Title
-			issue.ConfigFile = action.SourceFile
-		}
-		configissues.ReportSticky(issue)
+			ActionTitle:  action.Title,
+			ConfigFile:   action.SourceFile,
+		})
 		arg.Type = "ascii"
 	}
+}
+
+// Logs, queued runs and triggers find their action again by its ID after a
+// restart or a config reload, so an action without an id is given one made
+// from what it runs and who may use it (see GeneratedActionID), which stays the
+// same each time the config is loaded while those stay the same. An action
+// without an id whose ID would be the same as another action's, generated or
+// configured, keeps the random ID given by getActionID: its logs are not
+// linked to any action after a restart or reload, rather than being linked to
+// the wrong one, and the actions do not share a binding.
+func (cfg *Config) assignStableActionIDs() {
+	ids := make(map[*Action]string)
+	counts := make(map[string]int)
+
+	for _, action := range cfg.Actions {
+		id := stableActionID(action)
+		ids[action] = id
+		counts[id]++
+	}
+
+	for action, id := range ids {
+		if action.idGenerated && counts[id] == 1 {
+			action.ID = id
+		}
+	}
+}
+
+func stableActionID(action *Action) string {
+	if action.idGenerated {
+		return GeneratedActionID(action)
+	}
+
+	return action.ID
+}
+
+// actionIdentity holds what an action runs and who may use it. Logs of an
+// action without an id are only linked to an action with the same identity,
+// so changing any of these after a restart or reload hides its old logs
+// instead of letting the new definition's ACLs decide who sees them.
+type actionIdentity struct {
+	Title               string
+	Shell               string
+	ShellAfterCompleted string
+	Entity              string
+	Exec                []string
+	Acls                []string
+	Arguments           [][2]string
+}
+
+// GeneratedActionID returns the ID given to an action that has no id in the
+// config.
+func GeneratedActionID(action *Action) string {
+	data, err := json.Marshal(identityOfAction(action))
+	if err != nil {
+		return uuid.NewString()
+	}
+
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func identityOfAction(action *Action) actionIdentity {
+	identity := actionIdentity{
+		Title:               action.Title,
+		Shell:               action.Shell,
+		ShellAfterCompleted: action.ShellAfterCompleted,
+		Entity:              action.Entity,
+		Exec:                action.Exec,
+		Acls:                action.Acls,
+	}
+
+	for _, arg := range action.Arguments {
+		identity.Arguments = append(identity.Arguments, [2]string{arg.Name, arg.Type})
+	}
+
+	return identity
 }

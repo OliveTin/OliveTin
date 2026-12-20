@@ -343,3 +343,113 @@ func TestSanitizeReportsUnknownDefaultOnClickOnce(t *testing.T) {
 		assert.Empty(t, issue.ActionTitle, "Only defaultOnClick is reported, not each action inheriting it")
 	}
 }
+
+func TestActionsWithoutIDGetTheSameIDEachLoad(t *testing.T) {
+	load := func() []*Action {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{{Title: "Backup"}, {Title: "Twin"}, {Title: "Twin"}, {ID: "explicit", Title: "Explicit"}}
+		cfg.Sanitize()
+
+		return cfg.Actions
+	}
+
+	first, second := load(), load()
+
+	assert.Equal(t, first[0].ID, second[0].ID, "an action without an id keeps the same ID")
+	assert.NotEqual(t, first[1].ID, first[2].ID, "actions that share a title must not share an ID")
+	assert.NotEqual(t, first[1].ID, second[1].ID, "actions that share a title get no lasting ID")
+	assert.Equal(t, "explicit", first[3].ID)
+}
+
+// The ID of an action without an id changes when what it runs or who may use
+// it changes, so its old logs are not linked to the new definition.
+func TestGeneratedActionIDChangesWithCommandAndAccess(t *testing.T) {
+	sanitizedID := func(action *Action) string {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{action}
+		cfg.Sanitize()
+
+		return cfg.Actions[0].ID
+	}
+
+	base := sanitizedID(&Action{Title: "Secret", Shell: "echo private"})
+	changed := map[string]*Action{
+		"shell":     {Title: "Secret", Shell: "echo public"},
+		"exec":      {Title: "Secret", Exec: []string{"echo", "private"}},
+		"acls":      {Title: "Secret", Shell: "echo private", Acls: []string{"guests"}},
+		"entity":    {Title: "Secret", Shell: "echo private", Entity: "server"},
+		"after":     {Title: "Secret", Shell: "echo private", ShellAfterCompleted: "echo done"},
+		"arguments": {Title: "Secret", Shell: "echo private", Arguments: []ActionArgument{{Name: "a", Type: "int"}}},
+	}
+
+	for name, action := range changed {
+		assert.NotEqual(t, base, sanitizedID(action), name)
+	}
+
+	assert.Equal(t, base, sanitizedID(&Action{Title: "Secret", Shell: "echo private", Icon: "x", Timeout: 9}), "other settings keep the ID")
+}
+
+func TestActionsWithoutIDThatShareATitleButDifferGetLastingIDs(t *testing.T) {
+	load := func() []*Action {
+		cfg := DefaultConfig()
+		cfg.Actions = []*Action{{Title: "Restart", Shell: "echo a"}, {Title: "Restart", Shell: "echo b"}}
+		cfg.Sanitize()
+
+		return cfg.Actions
+	}
+
+	first, second := load(), load()
+
+	assert.NotEqual(t, first[0].ID, first[1].ID)
+	assert.Equal(t, first[0].ID, second[0].ID)
+	assert.Equal(t, first[1].ID, second[1].ID)
+}
+
+// Issues about an action without an id name the ID it ends up with, so that
+// they are shown to the users who may see that action.
+func TestIssuesOfActionWithoutIDNameItsFinalID(t *testing.T) {
+	configissues.BeginConfigLoad()
+	c := DefaultConfig()
+	c.Actions = []*Action{{Title: "Ping", Shell: "echo {{ host }}", OnClick: "myexample", Arguments: []ActionArgument{{Name: "host"}}}}
+	c.Dashboards = []*DashboardComponent{{Title: "Dash", Contents: []*DashboardComponent{
+		{Title: "Inline", InlineAction: &Action{Shell: "echo {{ name }}", Arguments: []ActionArgument{{Name: "name"}}}},
+	}}}
+	c.Sanitize()
+
+	idsByTitle := map[string]string{}
+	for _, action := range c.Actions {
+		idsByTitle[action.Title] = action.ID
+	}
+
+	issues := append(stickyIssuesWithCode(configissues.CodeArgTypeUnset), stickyIssuesWithCode(configissues.CodeOnClickUnknown)...)
+	require.Len(t, issues, 3)
+	for _, issue := range issues {
+		assert.Equal(t, idsByTitle[issue.ActionTitle], issue.ActionID, "%s issue of %q", issue.Code, issue.ActionTitle)
+	}
+}
+
+// An action without an id whose generated ID would equal another action's
+// configured id keeps a random ID, so the two never share an ID.
+func TestGeneratedActionIDDoesNotTakeAConfiguredID(t *testing.T) {
+	taken := GeneratedActionID(&Action{Title: "Backup", Shell: "echo backup"})
+
+	c := DefaultConfig()
+	c.Actions = []*Action{{Title: "Backup", Shell: "echo backup"}, {ID: taken, Title: "Other", Shell: "echo other"}}
+	c.Sanitize()
+
+	assert.Equal(t, taken, c.Actions[1].ID, "a configured id is kept")
+	assert.NotEqual(t, c.Actions[0].ID, c.Actions[1].ID)
+}
+
+func TestSanitizeLogOutputMaxBytes(t *testing.T) {
+	cfg := DefaultConfig()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 0
+	cfg.Sanitize()
+	assert.Equal(t, DefaultLogOutputMaxBytes, cfg.LogOutputMaxBytes)
+
+	cfg.LogOutputMaxBytes = 4096
+	cfg.Sanitize()
+	assert.Equal(t, 4096, cfg.LogOutputMaxBytes)
+}

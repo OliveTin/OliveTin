@@ -41,6 +41,10 @@ type Action struct {
 	MaxConcurrent          int              `koanf:"maxConcurrent"`
 	Hidden                 bool             `koanf:"hidden"`
 	ExecOnStartup          bool             `koanf:"execOnStartup"`
+
+	// idGenerated is set when the config gave the action no id, so Sanitize
+	// made one. See assignStableActionIDs.
+	idGenerated bool
 }
 
 func (action *Action) RequiresJustification() bool {
@@ -243,9 +247,11 @@ type Config struct {
 	Entities                           []*EntityFile              `koanf:"entities"`
 	Dashboards                         []*DashboardComponent      `koanf:"dashboards"`
 	sourceFiles                        []string
+	pendingActionIssues                []pendingActionIssue
 	AuthLocalUsers                     AuthLocalUsersConfig `koanf:"authLocalUsers"`
 	LogHistoryPageSize                 int64                `koanf:"logHistoryPageSize"`
 	LogHistoryLimit                    int                  `koanf:"logHistoryLimit"`
+	LogOutputMaxBytes                  int                  `koanf:"logOutputMaxBytes"`
 	LogDebugOptions                    LogDebugOptions      `koanf:"logDebugOptions"`
 	DefaultPermissions                 PermissionsList      `koanf:"defaultPermissions"`
 	DefaultPolicy                      ConfigurationPolicy  `koanf:"defaultPolicy"`
@@ -255,6 +261,7 @@ type Config struct {
 	InsecureAllowDumpActionMap         bool                 `koanf:"insecureAllowDumpActionMap"`
 	InsecureAllowDumpServerDiagnostics bool                 `koanf:"insecureAllowDumpServerDiagnostics"`
 	InsecureAllowDumpVars              bool                 `koanf:"insecureAllowDumpVars"`
+	InsecureAllowHtml                  bool                 `koanf:"insecureAllowHtml"`
 	InsecureAllowDumpOAuth2UserData    bool                 `koanf:"insecureAllowDumpOAuth2UserData"`
 	CronSupportForSeconds              bool                 `koanf:"cronSupportForSeconds"`
 	AuthRequireGuestsToLogin           bool                 `koanf:"authRequireGuestsToLogin"`
@@ -266,6 +273,7 @@ type Config struct {
 	UseSingleHTTPFrontend              bool                 `koanf:"useSingleHTTPFrontend"`
 	ThemeCacheDisabled                 bool                 `koanf:"themeCacheDisabled"`
 	Features                           FeaturesConfig       `koanf:"features"`
+	frontendListenerRefused            bool
 }
 
 type AuthLocalUsersConfig struct {
@@ -340,6 +348,10 @@ const DefaultLogHistoryLimit = 2000
 // MinimumLogHistoryLimit stops the in-memory log history being configured too small to be useful.
 const MinimumLogHistoryLimit = 100
 
+// DefaultLogOutputMaxBytes is how much output is kept for each execution by
+// default. Older output is dropped and only the most recent output is kept.
+const DefaultLogOutputMaxBytes = 1 << 20
+
 func DefaultConfig() *Config {
 	return DefaultConfigWithBasePort(1337)
 }
@@ -358,6 +370,7 @@ func DefaultConfigWithBasePort(basePort int) *Config {
 	config.LogLevel = "INFO"
 	config.LogHistoryPageSize = 10
 	config.LogHistoryLimit = DefaultLogHistoryLimit
+	config.LogOutputMaxBytes = DefaultLogOutputMaxBytes
 	config.CheckForUpdates = false
 	config.DefaultPermissions.Exec = true
 	config.DefaultPermissions.View = true
@@ -372,6 +385,7 @@ func DefaultConfigWithBasePort(basePort int) *Config {
 	config.DefaultOnClick = "nothing"
 	config.DefaultPopupOnStart = "nothing"
 	config.InsecureAllowDumpVars = false
+	config.InsecureAllowHtml = false
 	config.InsecureAllowDumpServerDiagnostics = false
 	config.InsecureAllowDumpActionMap = false
 	config.InsecureAllowDumpJwtClaims = false

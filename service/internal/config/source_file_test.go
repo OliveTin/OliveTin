@@ -40,7 +40,7 @@ entities:
 	require.NoError(t, k.Load(file.Provider(basePath), yaml.Parser()))
 
 	cfg := config.DefaultConfig()
-	config.AppendSource(cfg, k, basePath)
+	require.NoError(t, config.AppendSource(cfg, k, basePath))
 
 	require.Len(t, cfg.Actions, 2)
 	assert.Equal(t, basePath, cfg.Actions[0].SourceFile)
@@ -68,7 +68,7 @@ entities:
 	require.NoError(t, k.Load(file.Provider(basePath), yaml.Parser()))
 
 	cfg := config.DefaultConfig()
-	config.AppendSource(cfg, k, basePath)
+	require.NoError(t, config.AppendSource(cfg, k, basePath))
 
 	require.Len(t, cfg.Actions, 1)
 	assert.Equal(t, basePath, cfg.Actions[0].SourceFile)

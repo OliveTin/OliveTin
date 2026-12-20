@@ -1,12 +1,122 @@
 #!/usr/bin/env bash
 
-olivetin-get-git-repo "$1" "/config/custom-webui/themes/$2"
+# Usage: olivetin-get-theme <git-repo-url>[#<subdirectory>] <theme-folder-name>
+#
+# A "#subdirectory" suffix installs a theme that lives in a folder of a larger
+# repository, such as the PicoCrank supplemental themes:
+#   https://github.com/jamesread/picocrank.git#supplemental-themes/gruvbox-dark-light
+
+SOURCE=$1
+THEME_NAME=$2
+DEST="/config/custom-webui/themes/$THEME_NAME"
+
+REPO="${SOURCE%%#*}"
+SUBDIR=""
+
+if [[ "$SOURCE" == *"#"* ]]; then
+	SUBDIR="${SOURCE#*#}"
+fi
+
+# Only the selected folder is copied, so a link to anything outside it would
+# arrive broken.
+reject_links_leaving_folder() {
+	local link target
+
+	while IFS= read -r -d '' link; do
+		target=$(realpath -e "$link" 2>/dev/null)
+
+		if [[ "$target" != "$THEME_SRC" && "$target" != "$THEME_SRC/"* ]]; then
+			echo "Theme folder $SUBDIR contains a link to a file outside it: ${link#"$THEME_SRC/"}"
+			exit 1
+		fi
+	done < <(find "$THEME_SRC" -type l -print0)
+}
+
+# A link may reach its target through the folder's own name, such as
+# theme/pal -> ../theme/palette.css, which breaks once the folder is installed
+# under another name. Each link has already been checked to stay inside the
+# folder, so it is rewritten as the shortest relative path to the same target.
+rebase_links() {
+	local staged=$1 link target relative
+
+	while IFS= read -r -d '' link; do
+		target=$(realpath -e "$link")
+		relative=$(realpath -m --relative-to="$(dirname "$link")" "$target")
+		ln -sfn -- "$relative" "$staged/${link#"$THEME_SRC/"}" || return 1
+	done < <(find "$THEME_SRC" -type l -print0)
+}
+
+# The theme is copied into a new folder beside the installed one, which is
+# only replaced once the copy is complete. Copying over the installed theme
+# could fail partway, for example when a file has become a folder, leaving a
+# mix of old and new files, and would keep files the theme no longer has.
+replace_installed_theme() {
+	local themes_dir staged previous
+
+	themes_dir=$(dirname "$DEST")
+	mkdir -p "$themes_dir" || exit 1
+	staged=$(mktemp -d "$themes_dir/.$THEME_NAME.new-XXXXXX") || exit 1
+	previous="$themes_dir/.$THEME_NAME.old-$$"
+	CLEANUP_DIRS+=("$staged" "$previous")
+
+	if ! cp -a "$THEME_SRC/." "$staged/" || ! rebase_links "$staged"; then
+		echo "Could not copy the theme, so the installed theme was not changed"
+		exit 1
+	fi
+
+	if [[ -e "$DEST" ]] && ! mv -- "$DEST" "$previous"; then
+		echo "Could not replace the installed theme at $DEST"
+		exit 1
+	fi
+
+	if ! mv -- "$staged" "$DEST"; then
+		[[ -e "$previous" ]] && mv -- "$previous" "$DEST"
+		echo "Could not install the theme into $DEST, so the installed theme was kept"
+		exit 1
+	fi
+}
+
+install_from_subdirectory() {
+	# The subdirectory comes from the action's URL argument, so it must not be
+	# able to point outside the cloned repository.
+	if ! [[ "$SUBDIR" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$ ]] || [[ "/$SUBDIR/" == *"/../"* ]]; then
+		echo "Invalid theme subdirectory: $SUBDIR"
+		exit 1
+	fi
+
+	CLONE_DIR=$(realpath "$(mktemp -d)") || exit 1
+	CLEANUP_DIRS=("$CLONE_DIR")
+	trap 'rm -rf -- "${CLEANUP_DIRS[@]}"' EXIT
+
+	if ! git clone --quiet --depth 1 -- "$REPO" "$CLONE_DIR/repo"; then
+		echo "Could not clone $REPO"
+		exit 1
+	fi
+
+	THEME_SRC=$(realpath -e "$CLONE_DIR/repo/$SUBDIR" 2>/dev/null)
+
+	if [[ "$THEME_SRC" != "$CLONE_DIR/repo/"* ]] || [[ ! -f "$THEME_SRC/theme.css" ]]; then
+		echo "No theme.css found in $SUBDIR of $REPO"
+		exit 1
+	fi
+
+	reject_links_leaving_folder
+	replace_installed_theme
+
+	echo "Installed theme from $SUBDIR of $REPO into $DEST"
+}
+
+if [[ "$SOURCE" == *"#"* ]]; then
+	install_from_subdirectory
+else
+	olivetin-get-git-repo "$REPO" "$DEST"
+fi
 
 if grep -E -q "^themeName" /config/config.yaml; then
 	echo "Updating theme in config file"
-	sed -i "s/^themeName:.*/themeName: $2/g" /config/config.yaml
+	sed -i "s/^themeName:.*/themeName: $THEME_NAME/g" /config/config.yaml
 else
-	echo "themeName: $2" >> /config/config.yaml
+	echo "themeName: $THEME_NAME" >> /config/config.yaml
 fi
 
 echo "You must restart OliveTin for theme changes to take effect."
