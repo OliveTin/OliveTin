@@ -290,10 +290,16 @@ func listenHostOrDefault(listenAddress string) (string, bool) {
 	return host, true
 }
 
-// buildIncludePath constructs the full path to the include directory.
+// buildIncludePath resolves a relative include against the base config file's
+// directory, and uses an absolute include as it is, so included configs can
+// live outside the config directory.
 func buildIncludePath(k *koanf.Koanf, baseConfigPath string) string {
-	relativeIncludePath := k.String("include")
-	return filepath.Join(filepath.Dir(baseConfigPath), relativeIncludePath)
+	includePath := k.String("include")
+	if filepath.IsAbs(includePath) {
+		return filepath.Clean(includePath)
+	}
+
+	return filepath.Join(filepath.Dir(baseConfigPath), includePath)
 }
 
 // loadAndMergeYamlFiles loads and merges all YAML files from the include directory.
@@ -313,8 +319,7 @@ func loadAndMergeYamlFiles(k *koanf.Koanf, includePath string, yamlFiles []strin
 
 // loadIncludedConfigsFromDir loads configuration files from an include directory and merges them
 func loadIncludedConfigsFromDir(k *koanf.Koanf, baseConfigPath string) error {
-	relativeIncludePath := k.String("include")
-	if relativeIncludePath == "" {
+	if k.String("include") == "" {
 		return nil
 	}
 

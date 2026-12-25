@@ -3,6 +3,15 @@
 
 OliveTin releases are published to GitHub, and the release notes are contained there. The release notes list everything in a release, by category: security fixes, features, bug fixes and so on. This page has the "Upgrade Notes": the breaking changes and changes in default behaviour that you need to be aware of when you upgrade. Each release below links back to its release notes on GitHub.
 
+== Next release (unreleased)
+
+[#absolute-include-paths]
+=== An absolute `include` path is used as it is
+
+An `include` value that starts with `/` used to be read relative to the directory of `config.yaml`, so `include: /opt/olivetin` loaded `<config dir>/opt/olivetin`. An absolute `include` is now used as it is, so `include: /opt/olivetin` loads `/opt/olivetin`. Relative paths are not affected.
+
+If your `include` starts with `/` but names a directory inside your config directory, remove the leading `/`, or write the full path.
+
 [#release-3000-24-2]
 == 3000.24.2
 
