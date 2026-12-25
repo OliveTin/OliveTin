@@ -1834,6 +1834,127 @@ export declare type GetDiagnosticsResponse = Message<"olivetin.api.v1.GetDiagnos
 export declare const GetDiagnosticsResponseSchema: GenMessage<GetDiagnosticsResponse>;
 
 /**
+ * @generated from message olivetin.api.v1.GetConfigReloadStatusRequest
+ */
+export declare type GetConfigReloadStatusRequest = Message<"olivetin.api.v1.GetConfigReloadStatusRequest"> & {
+};
+
+/**
+ * Describes the message olivetin.api.v1.GetConfigReloadStatusRequest.
+ * Use `create(GetConfigReloadStatusRequestSchema)` to create a new message.
+ */
+export declare const GetConfigReloadStatusRequestSchema: GenMessage<GetConfigReloadStatusRequest>;
+
+/**
+ * @generated from message olivetin.api.v1.ConfigFileLoadStatus
+ */
+export declare type ConfigFileLoadStatus = Message<"olivetin.api.v1.ConfigFileLoadStatus"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Modification time of the file, taken just before it was read, in RFC 3339
+   * format with nanoseconds. A file edited while it was being read shows its
+   * older time, and the edit is reported once a later load has read it.
+   * Empty if the file could not be found.
+   *
+   * @generated from field: string mod_time = 2;
+   */
+  modTime: string;
+
+  /**
+   * Why the file could not be loaded. Empty when it loaded.
+   *
+   * @generated from field: string error = 3;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message olivetin.api.v1.ConfigFileLoadStatus.
+ * Use `create(ConfigFileLoadStatusSchema)` to create a new message.
+ */
+export declare const ConfigFileLoadStatusSchema: GenMessage<ConfigFileLoadStatus>;
+
+/**
+ * @generated from message olivetin.api.v1.ConfigLoadAttempt
+ */
+export declare type ConfigLoadAttempt = Message<"olivetin.api.v1.ConfigLoadAttempt"> & {
+  /**
+   * True for the load when OliveTin started, false for a reload.
+   *
+   * @generated from field: bool startup = 1;
+   */
+  startup: boolean;
+
+  /**
+   * RFC 3339 with nanoseconds.
+   *
+   * @generated from field: string started_at = 2;
+   */
+  startedAt: string;
+
+  /**
+   * @generated from field: string finished_at = 3;
+   */
+  finishedAt: string;
+
+  /**
+   * False when the attempt was rejected and the previously accepted config
+   * kept running.
+   *
+   * @generated from field: bool accepted = 4;
+   */
+  accepted: boolean;
+
+  /**
+   * @generated from field: string error = 5;
+   */
+  error: string;
+
+  /**
+   * Every config file read in this attempt, in the order they were read.
+   *
+   * @generated from field: repeated olivetin.api.v1.ConfigFileLoadStatus files = 6;
+   */
+  files: ConfigFileLoadStatus[];
+};
+
+/**
+ * Describes the message olivetin.api.v1.ConfigLoadAttempt.
+ * Use `create(ConfigLoadAttemptSchema)` to create a new message.
+ */
+export declare const ConfigLoadAttemptSchema: GenMessage<ConfigLoadAttempt>;
+
+/**
+ * @generated from message olivetin.api.v1.GetConfigReloadStatusResponse
+ */
+export declare type GetConfigReloadStatusResponse = Message<"olivetin.api.v1.GetConfigReloadStatusResponse"> & {
+  /**
+   * The most recent load attempts, newest first.
+   *
+   * @generated from field: repeated olivetin.api.v1.ConfigLoadAttempt attempts = 1;
+   */
+  attempts: ConfigLoadAttempt[];
+
+  /**
+   * The config that is running now. It can be older than every entry in
+   * attempts. Unset if no config has been accepted.
+   *
+   * @generated from field: olivetin.api.v1.ConfigLoadAttempt last_accepted = 2;
+   */
+  lastAccepted?: ConfigLoadAttempt | undefined;
+};
+
+/**
+ * Describes the message olivetin.api.v1.GetConfigReloadStatusResponse.
+ * Use `create(GetConfigReloadStatusResponseSchema)` to create a new message.
+ */
+export declare const GetConfigReloadStatusResponseSchema: GenMessage<GetConfigReloadStatusResponse>;
+
+/**
  * @generated from message olivetin.api.v1.InitRequest
  */
 export declare type InitRequest = Message<"olivetin.api.v1.InitRequest"> & {
@@ -2444,6 +2565,14 @@ export declare const OliveTinApiService: GenService<{
     methodKind: "unary";
     input: typeof GetDiagnosticsRequestSchema;
     output: typeof GetDiagnosticsResponseSchema;
+  },
+  /**
+   * @generated from rpc olivetin.api.v1.OliveTinApiService.GetConfigReloadStatus
+   */
+  getConfigReloadStatus: {
+    methodKind: "unary";
+    input: typeof GetConfigReloadStatusRequestSchema;
+    output: typeof GetConfigReloadStatusResponseSchema;
   },
   /**
    * @generated from rpc olivetin.api.v1.OliveTinApiService.Init

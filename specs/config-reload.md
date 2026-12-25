@@ -1,0 +1,33 @@
+# Configuration reload
+
+This spec describes when OliveTin reloads its configuration while running, and how clients can find out whether a reload was accepted.
+
+## What starts a reload
+
+OliveTin reloads its configuration when the base configuration file changes, and when a YAML file in the include directory is created, changed, removed or renamed. Files in the include directory that are not YAML files do not start a reload, so editor swap and temporary files are ignored, except that a file renamed into place under a YAML name does. On Kubernetes, replacing a mounted ConfigMap also starts a reload.
+
+Changes that arrive close together start one reload, not one per change.
+
+The include directory that is watched follows the configuration that is running. When an accepted reload changes the include setting, the old directory stops being watched and the new one is watched instead. A rejected reload does not change which directory is watched.
+
+If the include directory cannot be watched, for example because it does not exist when OliveTin starts or after an accepted reload, a warning is logged, and changes to included files are only loaded when the base configuration file next changes, or when OliveTin restarts.
+
+Only one load runs at a time. A reload started while another load is running waits for it to finish.
+
+## Reload status
+
+OliveTin records each attempt to load its configuration, at startup and on each reload, in memory. It keeps the most recent attempts and the last attempt that was accepted, which may be older than all of the recent attempts. The record starts empty each time OliveTin starts.
+
+Each attempt records:
+
+- Whether it was the startup load or a reload
+- When it started and finished
+- Whether it was accepted. A rejected reload leaves the previously accepted configuration running
+- Why it was rejected, or why the configuration could only be partly decoded
+- Every configuration file it read, in the order they were read, with each file's modification time and, for a file that could not be loaded, why
+
+A file's modification time is taken just before the file is read. If the file is changed while it is being read, the attempt shows the older time, so a client never sees a change reported as loaded before a load has read it.
+
+A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with a modification time at or after the file's own modification time. A newer attempt that was rejected names the file that could not be loaded and why.
+
+The reload status shows configuration file paths and load errors, the same information as the Diagnostics page, so only users who may view Diagnostics may read it.

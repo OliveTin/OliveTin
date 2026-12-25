@@ -187,4 +187,5 @@
 *** xref:api/method_StartActionByGet.adoc[StartActionByGet (deprecated)]
 *** xref:api/method_StartActionByGetAndWait.adoc[StartActionByGetAndWait (deprecated)]
 ** xref:api/misc.adoc[Misc API calls]
+** xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus]
 ** xref:api/login.adoc[Local user login via the API]

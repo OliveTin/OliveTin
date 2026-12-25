@@ -38,6 +38,10 @@ var (
 	commit  = "nocommit"
 	date    = "nodate"
 
+	// watchedConfigPath is the base config file that is reloaded when it, or a
+	// file in its include directory, changes. It is empty when not watching.
+	watchedConfigPath string
+
 	syntaxCheckSearchResults []string
 	syntaxCheckLoadError     error
 )
@@ -228,6 +232,34 @@ func watchConfigFile(f *file.File, configPath string) {
 	}
 }
 
+// The include directory can change on a reload, so the watch follows the
+// accepted config.
+func startIncludeDirWatcher() {
+	if watchedConfigPath == "" {
+		return
+	}
+
+	watcher := config.NewIncludeDirWatcher(func() {
+		log.Info("A file in the include directory changed")
+		reloadConfigFile(watchedConfigPath)
+	})
+
+	watchIncludeDir(watcher)
+	config.AddListener(func() {
+		watchIncludeDir(watcher)
+	})
+}
+
+func watchIncludeDir(watcher *config.IncludeDirWatcher) {
+	includeDir := cfg.IncludeDir()
+	if err := watcher.Watch(includeDir); err != nil {
+		log.WithFields(log.Fields{
+			"includePath": includeDir,
+			"error":       err,
+		}).Warn("Could not watch the include directory, so changes to included files are only loaded when config.yaml changes")
+	}
+}
+
 func loadConfigFromPath(k *koanf.Koanf, configPath string, watch bool) bool {
 	log.WithFields(log.Fields{
 		"configPath": configPath,
@@ -241,6 +273,7 @@ func loadConfigFromPath(k *koanf.Koanf, configPath string, watch bool) bool {
 	}
 
 	if watch {
+		watchedConfigPath = configPath
 		watchConfigFile(f, configPath)
 	}
 
@@ -351,6 +384,8 @@ func main() {
 	config.AddListener(func() {
 		entities.SyncEntityFileWatchers(cfg)
 	})
+
+	startIncludeDirWatcher()
 
 	executor.LoadLogsFromDisk()
 

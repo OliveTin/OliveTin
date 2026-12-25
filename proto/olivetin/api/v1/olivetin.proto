@@ -426,6 +426,41 @@ message GetDiagnosticsResponse {
 	repeated ConfigIssue config_issues = 3;
 }
 
+message GetConfigReloadStatusRequest {}
+
+message ConfigFileLoadStatus {
+	string path = 1;
+	// Modification time of the file, taken just before it was read, in RFC 3339
+	// format with nanoseconds. A file edited while it was being read shows its
+	// older time, and the edit is reported once a later load has read it.
+	// Empty if the file could not be found.
+	string mod_time = 2;
+	// Why the file could not be loaded. Empty when it loaded.
+	string error = 3;
+}
+
+message ConfigLoadAttempt {
+	// True for the load when OliveTin started, false for a reload.
+	bool startup = 1;
+	// RFC 3339 with nanoseconds.
+	string started_at = 2;
+	string finished_at = 3;
+	// False when the attempt was rejected and the previously accepted config
+	// kept running.
+	bool accepted = 4;
+	string error = 5;
+	// Every config file read in this attempt, in the order they were read.
+	repeated ConfigFileLoadStatus files = 6;
+}
+
+message GetConfigReloadStatusResponse {
+	// The most recent load attempts, newest first.
+	repeated ConfigLoadAttempt attempts = 1;
+	// The config that is running now. It can be older than every entry in
+	// attempts. Unset if no config has been accepted.
+	ConfigLoadAttempt last_accepted = 2;
+}
+
 message InitRequest {}
 
 message InitResponse {
@@ -573,6 +608,8 @@ service OliveTinApiService {
     rpc EventStream(EventStreamRequest) returns (stream EventStreamResponse) {}
 
 	rpc GetDiagnostics(GetDiagnosticsRequest) returns (GetDiagnosticsResponse) {}
+
+	rpc GetConfigReloadStatus(GetConfigReloadStatusRequest) returns (GetConfigReloadStatusResponse) {}
 
 	rpc Init(InitRequest) returns (InitResponse) {}
 
