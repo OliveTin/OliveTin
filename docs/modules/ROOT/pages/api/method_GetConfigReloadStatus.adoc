@@ -10,55 +10,77 @@ You need the `showConfigReloadStatus` policy to call it. Otherwise it returns `p
 user@host: curl http://olivetinServer:1337/api/GetConfigReloadStatus --json '{}'
 ----
 
+This response is from a server where an included file was saved with a YAML error, and then fixed. The reload for the broken version was rejected, and the reload for the fixed version was accepted.
+
 .Response
 [source,json]
 ----
 {
   "attempts": [
     {
-      "startedAt": "2026-12-25T23:23:00.164608001Z",
-      "finishedAt": "2026-12-25T23:23:00.171032118Z",
+      "startup": false,
+      "startedAt": "2026-12-26T14:05:53.039388832Z",
+      "finishedAt": "2026-12-26T14:05:53.040456913Z",
       "accepted": true,
+      "error": "",
       "files": [
-        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-25T23:22:48.139435977Z" },
-        { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-25T23:22:59.859436674Z" }
+        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
+        { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:52.737163824Z", "error": "" }
       ]
     },
     {
-      "startedAt": "2026-12-25T23:22:58.630112004Z",
-      "finishedAt": "2026-12-25T23:22:58.633870541Z",
+      "startup": false,
+      "startedAt": "2026-12-26T14:05:51.536829604Z",
+      "finishedAt": "2026-12-26T14:05:51.537308675Z",
+      "accepted": false,
       "error": "an included config file could not be loaded",
       "files": [
-        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-25T23:22:48.139435977Z" },
+        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
         {
           "path": "/opt/olivetin-actions/10-actions.yaml",
-          "modTime": "2026-12-25T23:22:58.323436582Z",
+          "modTime": "2026-12-26T14:05:51.233163734Z",
           "error": "yaml: line 3: did not find expected node content"
         }
+      ]
+    },
+    {
+      "startup": true,
+      "startedAt": "2026-12-26T14:05:47.239515663Z",
+      "finishedAt": "2026-12-26T14:05:47.240130003Z",
+      "accepted": true,
+      "error": "",
+      "files": [
+        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
+        { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:47.229163496Z", "error": "" }
       ]
     }
   ],
   "lastAccepted": {
-    "startedAt": "2026-12-25T23:23:00.164608001Z",
-    "...": "the same fields as an attempt"
+    "startup": false,
+    "startedAt": "2026-12-26T14:05:53.039388832Z",
+    "finishedAt": "2026-12-26T14:05:53.040456913Z",
+    "accepted": true,
+    "error": "",
+    "files": [
+      { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
+      { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:52.737163824Z", "error": "" }
+    ]
   }
 }
 ----
 
-As with every Connect JSON response, fields with their default value, such as `false` or an empty string, are left out.
-
 == Response fields
 
 `attempts`:: The most recent attempts to load the config, newest first. OliveTin keeps the last 20, in memory, so the list starts again when OliveTin restarts.
-`lastAccepted`:: The attempt whose config is running now. It can be older than every entry in `attempts`, and is left out if no config has been accepted.
+`lastAccepted`:: The attempt whose config is running now. It can be older than every entry in `attempts`. It is `null` if no config has been accepted.
 
 Each attempt has:
 
-`startup`:: `true` for the load when OliveTin started, left out for a reload.
+`startup`:: `true` for the load when OliveTin started, `false` for a reload.
 `startedAt`, `finishedAt`:: When the attempt started and finished, in RFC 3339 format with nanoseconds.
 `accepted`:: `true` if the config was used. A rejected reload keeps the previously accepted config running.
 `error`:: Why the attempt was rejected. At startup, a config that could only be partly decoded is still used, so an accepted startup attempt can also have an `error`.
-`files`:: Every config file read in the attempt, in the order it was read. Each has a `path`, a `modTime` and, if the file could not be loaded, an `error`.
+`files`:: Every config file read in the attempt, in the order it was read. Each has a `path`, a `modTime`, and an `error`, which is empty if the file loaded. `modTime` is empty if the file could not be found.
 
 == Checking that a change to a config file is running
 
@@ -67,7 +89,7 @@ Each attempt has:
 . Change the file, then read its modification time from the file system.
 . Call `GetConfigReloadStatus` until either:
 ** `lastAccepted.files` lists the file with a `modTime` at or after the time you read. Your change is running.
-** an attempt that started after your change has `accepted` unset, and lists the file with an `error`. Your change was rejected, and the config from before it is still running.
+** an attempt that started after your change has `accepted: false`, and lists the file with a non-empty `error`. Your change was rejected, and the config from before it is still running.
 
 OliveTin reloads by itself when `config.yaml` or a YAML file in the include directory changes. See xref:config.adoc#live-reload[Live reload].
 
