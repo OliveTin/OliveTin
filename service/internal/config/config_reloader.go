@@ -14,9 +14,7 @@ import (
 
 	"github.com/OliveTin/OliveTin/internal/configissues"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/env"
-	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -111,8 +109,7 @@ func reloadFromFile(cfg *Config, fresh *Config, configPath string) error {
 		return rejectReloadWithError(fmt.Errorf("loading environment variables: %w", err))
 	}
 
-	recordLoadAttemptFile(configPath)
-	if err := k.Load(file.Provider(configPath), yaml.Parser()); err != nil {
+	if err := loadConfigFile(k, configPath); err != nil {
 		recordLoadAttemptFileError(configPath, err)
 		return rejectReloadWithError(fmt.Errorf("loading config file %s: %w", configPath, err))
 	}
@@ -177,7 +174,7 @@ func loadSource(cfg *Config, k *koanf.Koanf, configPath string) error {
 	configissues.BeginConfigLoad()
 	BeginLoadedSources()
 	RecordLoadedSource(configPath)
-	recordLoadAttemptFile(configPath)
+	recordFileReadEarlier(configPath)
 	stampLoadedConfigSources(k, configPath)
 
 	if err := loadIncludedConfigsFromDir(k, configPath); err != nil {
@@ -413,9 +410,7 @@ func listYamlFiles(includePath string) ([]string, bool) {
 
 func loadAndMergeIncludedFile(k *koanf.Koanf, includePath, filename string) error {
 	filePath := filepath.Join(includePath, filename)
-	recordLoadAttemptFile(filePath)
-
-	if err := k.Load(file.Provider(filePath), yaml.Parser(), koanf.WithMergeFunc(mergeFuncForSource(filePath))); err != nil {
+	if err := loadConfigFile(k, filePath, koanf.WithMergeFunc(mergeFuncForSource(filePath))); err != nil {
 		recordLoadAttemptFileError(filePath, err)
 		configissues.ReportSticky(configissues.Issue{
 			Severity:   configissues.SeverityError,

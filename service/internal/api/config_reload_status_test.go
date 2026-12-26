@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,6 +91,8 @@ func TestGetConfigReloadStatusReportsRejectedReloadAndRunningConfig(t *testing.T
 	}
 	require.NotNil(t, brokenFile)
 	assert.NotEmpty(t, brokenFile.Error)
+	brokenSum := sha256.Sum256([]byte("actions:\n  - title: broken\n    shell: [\n"))
+	assert.Equal(t, hex.EncodeToString(brokenSum[:]), brokenFile.Sha256)
 	_, err = time.Parse(time.RFC3339Nano, brokenFile.ModTime)
 	require.NoError(t, err, "mod time must be RFC 3339")
 

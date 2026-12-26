@@ -1,7 +1,7 @@
 [#get-config-reload-status]
 = GetConfigReloadStatus
 
-`GetConfigReloadStatus` tells you whether OliveTin accepted the configuration it last tried to load, and which config files, with their modification times, the running configuration was loaded from. It is useful for an app or script that edits a config file, such as a file in an xref:reference/includes.adoc[include directory], and needs to know when its change is running, or why it was rejected.
+`GetConfigReloadStatus` tells you whether OliveTin accepted the configuration it last tried to load, and which config files, with their modification times and SHA-256 hashes, the running configuration was loaded from. It is useful for an app or script that edits a config file, such as a file in an xref:reference/includes.adoc[include directory], and needs to know when its change is running, or why it was rejected.
 
 You need the `showConfigReloadStatus` policy to call it. Otherwise it returns `permission_denied`. The policy is off by default, even for users who can see the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page, because the response lists every config file. Grant it with an ACL; see xref:security/acl.adoc#config-reload-status-policy[Allowing an app to check config reloads].
 
@@ -19,51 +19,87 @@ This response is from a server where an included file was saved with a YAML erro
   "attempts": [
     {
       "startup": false,
-      "startedAt": "2026-12-26T14:05:53.039388832Z",
-      "finishedAt": "2026-12-26T14:05:53.040456913Z",
+      "startedAt": "2026-12-26T14:23:32.337610983Z",
+      "finishedAt": "2026-12-26T14:23:32.338612127Z",
       "accepted": true,
       "error": "",
       "files": [
-        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
-        { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:52.737163824Z", "error": "" }
+        {
+          "path": "/etc/OliveTin/config.yaml",
+          "modTime": "2026-12-26T11:39:12.876710256Z",
+          "sha256": "3d67d28061bbeecaa864460f12bb7c4b366053bae6ecfd34bac1cda09a3c370d",
+          "error": ""
+        },
+        {
+          "path": "/opt/olivetin-actions/10-actions.yaml",
+          "modTime": "2026-12-26T14:23:32.032872679Z",
+          "sha256": "6fdbb97c14b3660fbfe0e041df07e977c9c4f2ebcd94bfff78fc1701edd3b647",
+          "error": ""
+        }
       ]
     },
     {
       "startup": false,
-      "startedAt": "2026-12-26T14:05:51.536829604Z",
-      "finishedAt": "2026-12-26T14:05:51.537308675Z",
+      "startedAt": "2026-12-26T14:23:30.829283021Z",
+      "finishedAt": "2026-12-26T14:23:30.829793875Z",
       "accepted": false,
       "error": "an included config file could not be loaded",
       "files": [
-        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
+        {
+          "path": "/etc/OliveTin/config.yaml",
+          "modTime": "2026-12-26T11:39:12.876710256Z",
+          "sha256": "3d67d28061bbeecaa864460f12bb7c4b366053bae6ecfd34bac1cda09a3c370d",
+          "error": ""
+        },
         {
           "path": "/opt/olivetin-actions/10-actions.yaml",
-          "modTime": "2026-12-26T14:05:51.233163734Z",
+          "modTime": "2026-12-26T14:23:30.524872589Z",
+          "sha256": "c2712c40255ba03d5932e906b08f62fe74a0ed95d5d871a777940c8338454ec9",
           "error": "yaml: line 3: did not find expected node content"
         }
       ]
     },
     {
       "startup": true,
-      "startedAt": "2026-12-26T14:05:47.239515663Z",
-      "finishedAt": "2026-12-26T14:05:47.240130003Z",
+      "startedAt": "2026-12-26T14:23:26.533949657Z",
+      "finishedAt": "2026-12-26T14:23:26.534540832Z",
       "accepted": true,
       "error": "",
       "files": [
-        { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
-        { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:47.229163496Z", "error": "" }
+        {
+          "path": "/etc/OliveTin/config.yaml",
+          "modTime": "2026-12-26T11:39:12.876710256Z",
+          "sha256": "3d67d28061bbeecaa864460f12bb7c4b366053bae6ecfd34bac1cda09a3c370d",
+          "error": ""
+        },
+        {
+          "path": "/opt/olivetin-actions/10-actions.yaml",
+          "modTime": "2026-12-26T14:23:26.520872351Z",
+          "sha256": "c9b50db69ca1e6b31ed277ce796440cb854e3cd6dbc35a8769f70bf4e6e54389",
+          "error": ""
+        }
       ]
     }
   ],
   "lastAccepted": {
     "startup": false,
-    "startedAt": "2026-12-26T14:05:53.039388832Z",
-    "finishedAt": "2026-12-26T14:05:53.040456913Z",
+    "startedAt": "2026-12-26T14:23:32.337610983Z",
+    "finishedAt": "2026-12-26T14:23:32.338612127Z",
     "accepted": true,
     "error": "",
     "files": [
-      { "path": "/etc/OliveTin/config.yaml", "modTime": "2026-12-26T11:39:12.876710256Z", "error": "" },
-      { "path": "/opt/olivetin-actions/10-actions.yaml", "modTime": "2026-12-26T14:05:52.737163824Z", "error": "" }
+      {
+        "path": "/etc/OliveTin/config.yaml",
+        "modTime": "2026-12-26T11:39:12.876710256Z",
+        "sha256": "3d67d28061bbeecaa864460f12bb7c4b366053bae6ecfd34bac1cda09a3c370d",
+        "error": ""
+      },
+      {
+        "path": "/opt/olivetin-actions/10-actions.yaml",
+        "modTime": "2026-12-26T14:23:32.032872679Z",
+        "sha256": "6fdbb97c14b3660fbfe0e041df07e977c9c4f2ebcd94bfff78fc1701edd3b647",
+        "error": ""
+      }
     ]
   }
 }
@@ -80,17 +116,23 @@ Each attempt has:
 `startedAt`, `finishedAt`:: When the attempt started and finished, in RFC 3339 format with nanoseconds.
 `accepted`:: `true` if the config was used. A rejected reload keeps the previously accepted config running.
 `error`:: Why the attempt was rejected. At startup, a config that could only be partly decoded is still used, so an accepted startup attempt can also have an `error`.
-`files`:: Every config file read in the attempt, in the order it was read. Each has a `path`, a `modTime`, and an `error`, which is empty if the file loaded. `modTime` is empty if the file could not be found.
+`files`:: Every config file read in the attempt, in the order it was read. Each has:
++
+* `path`
+* `modTime`, empty if the file could not be found
+* `sha256`, the lowercase hex SHA-256 of the exact bytes OliveTin parsed, the same as `sha256sum` prints. Empty if the file could not be read
+* `error`, empty if the file loaded
 
 == Checking that a change to a config file is running
 
-`modTime` is the file's modification time just before OliveTin read it. To find out whether your change is running:
-
-. Change the file, then read its modification time from the file system.
+. Write the file, and compute the SHA-256 of the bytes you wrote.
 . Call `GetConfigReloadStatus` until either:
-** `lastAccepted.files` lists the file with a `modTime` at or after the time you read. Your change is running.
-** an attempt that started after your change has `accepted: false`, and lists the file with a non-empty `error`. Your change was rejected, and the config from before it is still running.
+** `lastAccepted.files` lists the file with the same `sha256`. Your change is running.
+** an attempt that started after your change has `accepted: false`, and lists the file with your `sha256` and a non-empty `error`. Your change was rejected, and the config from before it is still running.
+
+`sha256` is computed from the same bytes OliveTin parsed, so it always matches the content that was loaded, even if the file changed again while it was being read. `modTime` is taken just before the file is read, so it is never later than the content that was loaded. You can compare it with the file's modification time instead of hashing, but a hash also tells apart two edits made within the file system's timestamp resolution.
+
+Because `sha256` lets someone confirm a guess at a file's exact content, only grant `showConfigReloadStatus` to users who are trusted with the config. A file with little in it besides a short secret could be guessed.
 
 OliveTin reloads by itself when `config.yaml` or a YAML file in the include directory changes. See xref:config.adoc#live-reload[Live reload].
 
-If the file is changed again while OliveTin is reading it, the attempt shows the older modification time, and the newer change is reported once a later reload has read it.

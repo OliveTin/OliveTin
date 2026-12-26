@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -12,10 +11,12 @@ const maxRecordedLoadAttempts = 20
 // ConfigFileStatus is a config file read during a load attempt. ModTime is
 // taken before the file is read, so a file edited while it was being read
 // shows its older time, and the edit is only reported as loaded once a later
-// load has read it.
+// load has read it. SHA256 is the hex SHA-256 of the bytes that were parsed,
+// and is empty if the file could not be read.
 type ConfigFileStatus struct {
-	Path    string
 	ModTime time.Time
+	Path    string
+	SHA256  string
 	Error   string
 }
 
@@ -51,22 +52,32 @@ func beginLoadAttempt(startup bool) {
 	}
 }
 
-// recordLoadAttemptFile records a file about to be read in the current load
-// attempt. Call it before the file is read; see ConfigFileStatus.
-func recordLoadAttemptFile(path string) {
-	modTime := time.Time{}
-	if info, err := os.Stat(path); err == nil {
-		modTime = info.ModTime()
-	}
-
-	loadStatusMu.Lock()
-	defer loadStatusMu.Unlock()
-
-	if currentLoadAttempt == nil || loadAttemptFileIndex(path) >= 0 {
+// recordFileReadEarlier records a file its caller read before the current load
+// attempt began, unless the attempt already has it.
+func recordFileReadEarlier(path string) {
+	if loadAttemptHasFile(path) {
 		return
 	}
 
-	currentLoadAttempt.Files = append(currentLoadAttempt.Files, ConfigFileStatus{Path: path, ModTime: modTime})
+	recordLoadAttemptSnapshot(statusOfFileReadEarlier(path))
+}
+
+func loadAttemptHasFile(path string) bool {
+	loadStatusMu.Lock()
+	defer loadStatusMu.Unlock()
+
+	return currentLoadAttempt != nil && loadAttemptFileIndex(path) >= 0
+}
+
+func recordLoadAttemptSnapshot(status ConfigFileStatus) {
+	loadStatusMu.Lock()
+	defer loadStatusMu.Unlock()
+
+	if currentLoadAttempt == nil || loadAttemptFileIndex(status.Path) >= 0 {
+		return
+	}
+
+	currentLoadAttempt.Files = append(currentLoadAttempt.Files, status)
 }
 
 func recordLoadAttemptFileError(path string, err error) {

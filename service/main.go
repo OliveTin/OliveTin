@@ -26,7 +26,6 @@ import (
 
 	config "github.com/OliveTin/OliveTin/internal/config"
 
-	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 )
@@ -267,7 +266,7 @@ func loadConfigFromPath(k *koanf.Koanf, configPath string, watch bool) bool {
 
 	f := file.Provider(configPath)
 
-	if err := k.Load(f, yaml.Parser()); err != nil {
+	if err := config.LoadBaseConfigFile(k, configPath); err != nil {
 		failConfigLoad("error loading config from %s: %v", configPath, err)
 		return false
 	}

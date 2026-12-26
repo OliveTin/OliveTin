@@ -438,6 +438,9 @@ message ConfigFileLoadStatus {
 	string mod_time = 2;
 	// Why the file could not be loaded. Empty when it loaded.
 	string error = 3;
+	// Lowercase hex SHA-256 of the exact bytes OliveTin parsed. Empty if the
+	// file could not be read.
+	string sha256 = 4;
 }
 
 message ConfigLoadAttempt {

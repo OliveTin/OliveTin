@@ -13,9 +13,9 @@ import (
 	"github.com/OliveTin/OliveTin/internal/config"
 )
 
-// GetConfigReloadStatus lists every config file and when it changed, without
-// the per-action filtering that Diagnostics applies, so it needs its own
-// policy, which is off unless an operator grants it.
+// GetConfigReloadStatus lists every config file, when it changed and a hash of
+// its content, without the per-action filtering that Diagnostics applies, so
+// it needs its own policy, which is off unless an operator grants it.
 func (api *oliveTinAPI) GetConfigReloadStatus(ctx ctx.Context, req *connect.Request[apiv1.GetConfigReloadStatusRequest]) (*connect.Response[apiv1.GetConfigReloadStatusResponse], error) {
 	user := auth.UserFromApiCall(ctx, req, api.cfg)
 	if !userCanSeeConfigReloadStatus(user) {
@@ -50,6 +50,7 @@ func configLoadAttemptToPb(attempt config.ConfigLoadAttempt) *apiv1.ConfigLoadAt
 			Path:    file.Path,
 			ModTime: formatReloadStatusTime(file.ModTime),
 			Error:   file.Error,
+			Sha256:  file.SHA256,
 		})
 	}
 

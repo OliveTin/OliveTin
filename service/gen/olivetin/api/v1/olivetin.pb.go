@@ -4296,7 +4296,10 @@ type ConfigFileLoadStatus struct {
 	// Empty if the file could not be found.
 	ModTime string `protobuf:"bytes,2,opt,name=mod_time,json=modTime,proto3" json:"mod_time,omitempty"`
 	// Why the file could not be loaded. Empty when it loaded.
-	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// Lowercase hex SHA-256 of the exact bytes OliveTin parsed. Empty if the
+	// file could not be read.
+	Sha256        string `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4348,6 +4351,13 @@ func (x *ConfigFileLoadStatus) GetModTime() string {
 func (x *ConfigFileLoadStatus) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *ConfigFileLoadStatus) GetSha256() string {
+	if x != nil {
+		return x.Sha256
 	}
 	return ""
 }
@@ -5735,11 +5745,12 @@ const file_olivetin_api_v1_olivetin_proto_rawDesc = "" +
 	"\vSshFoundKey\x18\x01 \x01(\tR\vSshFoundKey\x12&\n" +
 	"\x0eSshFoundConfig\x18\x02 \x01(\tR\x0eSshFoundConfig\x12A\n" +
 	"\rconfig_issues\x18\x03 \x03(\v2\x1c.olivetin.api.v1.ConfigIssueR\fconfigIssues\"\x1e\n" +
-	"\x1cGetConfigReloadStatusRequest\"[\n" +
+	"\x1cGetConfigReloadStatusRequest\"s\n" +
 	"\x14ConfigFileLoadStatus\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x19\n" +
 	"\bmod_time\x18\x02 \x01(\tR\amodTime\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"\xdc\x01\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\"\xdc\x01\n" +
 	"\x11ConfigLoadAttempt\x12\x18\n" +
 	"\astartup\x18\x01 \x01(\bR\astartup\x12\x1d\n" +
 	"\n" +

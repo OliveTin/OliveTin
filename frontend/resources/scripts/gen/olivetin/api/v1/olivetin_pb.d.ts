@@ -1875,6 +1875,14 @@ export declare type ConfigFileLoadStatus = Message<"olivetin.api.v1.ConfigFileLo
    * @generated from field: string error = 3;
    */
   error: string;
+
+  /**
+   * Lowercase hex SHA-256 of the exact bytes OliveTin parsed. Empty if the
+   * file could not be read.
+   *
+   * @generated from field: string sha256 = 4;
+   */
+  sha256: string;
 };
 
 /**

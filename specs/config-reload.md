@@ -24,10 +24,14 @@ Each attempt records:
 - When it started and finished
 - Whether it was accepted. A rejected reload leaves the previously accepted configuration running
 - Why it was rejected, or why the configuration could only be partly decoded
-- Every configuration file it read, in the order they were read, with each file's modification time and, for a file that could not be loaded, why
+- Every configuration file it read, in the order they were read, with each file's modification time, a SHA-256 hash of its content and, for a file that could not be loaded, why
 
 A file's modification time is taken just before the file is read. If the file is changed while it is being read, the attempt shows the older time, so a client never sees a change reported as loaded before a load has read it.
 
-A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with a modification time at or after the file's own modification time. A newer attempt that was rejected names the file that could not be loaded and why.
+A file's hash is of exactly the bytes that were parsed. Each file is read once, and that content is both hashed and parsed, so the hash always describes the configuration that was loaded, never a later version of the file. This includes the base configuration file at startup, which is read before the startup attempt begins. A file that could not be read has no hash.
+
+A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with the hash of the content it wrote. A newer attempt that was rejected lists the file with that hash, and why it could not be loaded.
+
+A hash lets a reader confirm a guess at a file's exact content, which is one more reason the reload status needs its own policy.
 
 The reload status lists the path and modification time of every configuration file, without the per-action filtering that Diagnostics applies to configuration source files. Reading it therefore needs its own policy, which is off by default for everyone, including users who may view Diagnostics and guests. An operator grants it through the default policy or an access control list policy. A guest who must log in never has it.
