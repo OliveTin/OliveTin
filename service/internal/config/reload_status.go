@@ -9,10 +9,11 @@ import (
 const maxRecordedLoadAttempts = 20
 
 // ConfigFileStatus is a config file read during a load attempt. ModTime is
-// taken before the file is read, so a file edited while it was being read
-// shows its older time, and the edit is only reported as loaded once a later
-// load has read it. SHA256 is the hex SHA-256 of the bytes that were parsed,
-// and is empty if the file could not be read.
+// taken before the file is read. It is only a hint: a file replaced in
+// between, or copied with its modification time kept, can show a time that
+// does not match the content that was loaded. SHA256 is the hex SHA-256 of the
+// bytes that were parsed, which does identify that content, and is empty if
+// the file could not be read.
 type ConfigFileStatus struct {
 	ModTime time.Time
 	Path    string

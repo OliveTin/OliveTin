@@ -27,7 +27,8 @@ var (
 func readConfigFile(path string) (configFileSnapshot, error) {
 	snapshot := configFileSnapshot{status: ConfigFileStatus{Path: path}}
 
-	// The modification time is taken before the file is read; see ConfigFileStatus.
+	// The modification time is taken before the file is read. It is only a hint;
+	// see ConfigFileStatus.
 	if info, err := os.Stat(path); err == nil {
 		snapshot.status.ModTime = info.ModTime()
 	}

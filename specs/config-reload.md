@@ -26,7 +26,7 @@ Each attempt records:
 - Why it was rejected, or why the configuration could only be partly decoded
 - Every configuration file it read, in the order they were read, with each file's modification time, a SHA-256 hash of its content and, for a file that could not be loaded, why
 
-A file's modification time is taken just before the file is read. If the file is changed while it is being read, the attempt shows the older time, so a client never sees a change reported as loaded before a load has read it.
+A file's modification time is taken just before the file is read. It is a hint, not a guarantee about the content that was loaded. When a file is edited in place, which updates its modification time, while it is being read, the attempt shows the time from before that edit. But a file replaced between the two steps by one with an older modification time shows a time later than its own, and copies and syncs can keep a file's modification time, so only the hash identifies the content that was loaded.
 
 A file's hash is of exactly the bytes that were parsed. Each file is read once, and that content is both hashed and parsed, so the hash always describes the configuration that was loaded, never a later version of the file. This includes the base configuration file at startup, which is read before the startup attempt begins. A file that could not be read has no hash.
 

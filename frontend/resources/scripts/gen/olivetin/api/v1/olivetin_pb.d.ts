@@ -1861,9 +1861,10 @@ export declare type ConfigFileLoadStatus = Message<"olivetin.api.v1.ConfigFileLo
 
   /**
    * Modification time of the file, taken just before it was read, in RFC 3339
-   * format with nanoseconds. A file edited while it was being read shows its
-   * older time, and the edit is reported once a later load has read it.
-   * Empty if the file could not be found.
+   * format with nanoseconds. A hint only: a file replaced or copied with its
+   * modification time kept can show a time that does not match the content
+   * that was loaded. Compare sha256 to identify the content. Empty if the file
+   * could not be found.
    *
    * @generated from field: string mod_time = 2;
    */

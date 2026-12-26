@@ -4291,9 +4291,10 @@ type ConfigFileLoadStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	// Modification time of the file, taken just before it was read, in RFC 3339
-	// format with nanoseconds. A file edited while it was being read shows its
-	// older time, and the edit is reported once a later load has read it.
-	// Empty if the file could not be found.
+	// format with nanoseconds. A hint only: a file replaced or copied with its
+	// modification time kept can show a time that does not match the content
+	// that was loaded. Compare sha256 to identify the content. Empty if the file
+	// could not be found.
 	ModTime string `protobuf:"bytes,2,opt,name=mod_time,json=modTime,proto3" json:"mod_time,omitempty"`
 	// Why the file could not be loaded. Empty when it loaded.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
