@@ -23,10 +23,9 @@ func newTestIncludeWatcher(t *testing.T) (*IncludeDirWatcher, *atomic.Int32) {
 	return watcher, &changes
 }
 
-func scheduleTestChange(watcher *IncludeDirWatcher) uint64 {
-	watcher.mu.Lock()
-	defer watcher.mu.Unlock()
-
+// The lock is held through the whole setup, so no timer can fire before the
+// condition under test exists.
+func scheduleTestChangeLocked(watcher *IncludeDirWatcher) uint64 {
 	watcher.scheduleChangeLocked()
 	return watcher.generation
 }
@@ -36,8 +35,10 @@ func scheduleTestChange(watcher *IncludeDirWatcher) uint64 {
 func TestSupersededIncludeChangeTimerDoesNotCallOnChange(t *testing.T) {
 	watcher, changes := newTestIncludeWatcher(t)
 
-	superseded := scheduleTestChange(watcher)
-	scheduleTestChange(watcher)
+	watcher.mu.Lock()
+	superseded := scheduleTestChangeLocked(watcher)
+	scheduleTestChangeLocked(watcher)
+	watcher.mu.Unlock()
 	watcher.fireChange(superseded)
 
 	assert.Eventually(t, func() bool { return changes.Load() == 1 }, time.Second, 10*time.Millisecond)
@@ -48,8 +49,10 @@ func TestSupersededIncludeChangeTimerDoesNotCallOnChange(t *testing.T) {
 func TestIncludeChangeTimerDoesNotCallOnChangeAfterTheWatchStops(t *testing.T) {
 	watcher, changes := newTestIncludeWatcher(t)
 
-	scheduled := scheduleTestChange(watcher)
-	watcher.Stop()
+	watcher.mu.Lock()
+	scheduled := scheduleTestChangeLocked(watcher)
+	watcher.stopLocked()
+	watcher.mu.Unlock()
 	watcher.fireChange(scheduled)
 
 	time.Sleep(200 * time.Millisecond)

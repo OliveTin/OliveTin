@@ -23,7 +23,7 @@ Issues include:
 - Arguments whose type was left unset (defaulted to a generic text type)
 - Unset environment variables referenced from configuration
 - Missing or invalid include directories
-- Included configuration files that cannot be read or parsed. Every included file is still tried, so each one that cannot be loaded is reported. A configuration without such a file is not used: OliveTin does not start, and a reload is rejected, keeping the configuration that was running
+- Included configuration files that cannot be read or parsed. Every included file is still tried, so each one that cannot be loaded is reported. If any included file cannot be loaded, OliveTin does not start, and a reload is rejected, keeping the configuration that was running
 - Configuration that parses as YAML but cannot be decoded into OliveTin's settings (for example a value of the wrong type)
 - Argument default or choice templates that fail to parse
 - Literal argument defaults that fail type validation (templated defaults are not type-checked as raw text; when an entity-backed argument's entity type is configured, its default is checked only after OliveTin has attempted to load that entity type, so startup does not report a false positive before entity files are read; defaults for entity types that are not configured are checked immediately)
