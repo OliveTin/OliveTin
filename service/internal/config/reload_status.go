@@ -23,11 +23,14 @@ type ConfigFileStatus struct {
 
 // ConfigLoadAttempt is one attempt to load the config, at startup or on a
 // reload. A rejected reload leaves the previously accepted config running.
+// Sequence orders attempts by when they began, starting at 1, and does not
+// depend on the wall clock, which can be set back while OliveTin runs.
 type ConfigLoadAttempt struct {
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Error      string
 	Files      []ConfigFileStatus
+	Sequence   uint32
 	Startup    bool
 	Accepted   bool
 }
@@ -37,6 +40,7 @@ var (
 	currentLoadAttempt *ConfigLoadAttempt
 	loadAttempts       []ConfigLoadAttempt
 	lastAcceptedLoad   *ConfigLoadAttempt
+	loadAttemptCount   uint32
 )
 
 // loadMu serializes config loads, as a change to config.yaml and a change in
@@ -47,7 +51,9 @@ func beginLoadAttempt(startup bool) {
 	loadStatusMu.Lock()
 	defer loadStatusMu.Unlock()
 
+	loadAttemptCount++
 	currentLoadAttempt = &ConfigLoadAttempt{
+		Sequence:  loadAttemptCount,
 		Startup:   startup,
 		StartedAt: time.Now(),
 	}

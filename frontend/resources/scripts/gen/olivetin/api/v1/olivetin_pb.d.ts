@@ -1934,6 +1934,15 @@ export declare type ConfigLoadAttempt = Message<"olivetin.api.v1.ConfigLoadAttem
    * @generated from field: repeated olivetin.api.v1.ConfigFileLoadStatus files = 6;
    */
   files: ConfigFileLoadStatus[];
+
+  /**
+   * Increases by one for each attempt, in the order the attempts began,
+   * starting at 1 when OliveTin starts. Unlike started_at, it does not
+   * depend on the server's clock.
+   *
+   * @generated from field: uint32 sequence = 7;
+   */
+  sequence: number;
 };
 
 /**

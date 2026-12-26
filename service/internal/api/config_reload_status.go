@@ -55,6 +55,7 @@ func configLoadAttemptToPb(attempt config.ConfigLoadAttempt) *apiv1.ConfigLoadAt
 	}
 
 	return &apiv1.ConfigLoadAttempt{
+		Sequence:   attempt.Sequence,
 		Startup:    attempt.Startup,
 		StartedAt:  formatReloadStatusTime(attempt.StartedAt),
 		FinishedAt: formatReloadStatusTime(attempt.FinishedAt),

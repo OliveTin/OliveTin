@@ -456,6 +456,10 @@ message ConfigLoadAttempt {
 	string error = 5;
 	// Every config file read in this attempt, in the order they were read.
 	repeated ConfigFileLoadStatus files = 6;
+	// Increases by one for each attempt, in the order the attempts began,
+	// starting at 1 when OliveTin starts. Unlike started_at, it does not
+	// depend on the server's clock.
+	uint32 sequence = 7;
 }
 
 message GetConfigReloadStatusResponse {

@@ -4375,7 +4375,11 @@ type ConfigLoadAttempt struct {
 	Accepted bool   `protobuf:"varint,4,opt,name=accepted,proto3" json:"accepted,omitempty"`
 	Error    string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
 	// Every config file read in this attempt, in the order they were read.
-	Files         []*ConfigFileLoadStatus `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	Files []*ConfigFileLoadStatus `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	// Increases by one for each attempt, in the order the attempts began,
+	// starting at 1 when OliveTin starts. Unlike started_at, it does not
+	// depend on the server's clock.
+	Sequence      uint32 `protobuf:"varint,7,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4450,6 +4454,13 @@ func (x *ConfigLoadAttempt) GetFiles() []*ConfigFileLoadStatus {
 		return x.Files
 	}
 	return nil
+}
+
+func (x *ConfigLoadAttempt) GetSequence() uint32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
 }
 
 type GetConfigReloadStatusResponse struct {
@@ -5751,7 +5762,7 @@ const file_olivetin_api_v1_olivetin_proto_rawDesc = "" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x19\n" +
 	"\bmod_time\x18\x02 \x01(\tR\amodTime\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x16\n" +
-	"\x06sha256\x18\x04 \x01(\tR\x06sha256\"\xdc\x01\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\"\xf8\x01\n" +
 	"\x11ConfigLoadAttempt\x12\x18\n" +
 	"\astartup\x18\x01 \x01(\bR\astartup\x12\x1d\n" +
 	"\n" +
@@ -5760,7 +5771,8 @@ const file_olivetin_api_v1_olivetin_proto_rawDesc = "" +
 	"finishedAt\x12\x1a\n" +
 	"\baccepted\x18\x04 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12;\n" +
-	"\x05files\x18\x06 \x03(\v2%.olivetin.api.v1.ConfigFileLoadStatusR\x05files\"\xa8\x01\n" +
+	"\x05files\x18\x06 \x03(\v2%.olivetin.api.v1.ConfigFileLoadStatusR\x05files\x12\x1a\n" +
+	"\bsequence\x18\a \x01(\rR\bsequence\"\xa8\x01\n" +
 	"\x1dGetConfigReloadStatusResponse\x12>\n" +
 	"\battempts\x18\x01 \x03(\v2\".olivetin.api.v1.ConfigLoadAttemptR\battempts\x12G\n" +
 	"\rlast_accepted\x18\x02 \x01(\v2\".olivetin.api.v1.ConfigLoadAttemptR\flastAccepted\"\r\n" +

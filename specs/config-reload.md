@@ -20,6 +20,7 @@ OliveTin records each attempt to load its configuration, at startup and on each 
 
 Each attempt records:
 
+- A sequence number. The startup load is number 1, and each attempt after it is numbered one more than the attempt that began before it. The numbers do not depend on the server's clock, which can be set back while OliveTin runs, and start again at 1 when OliveTin restarts
 - Whether it was the startup load or a reload
 - When it started and finished
 - Whether it was accepted. A rejected reload leaves the previously accepted configuration running
@@ -30,9 +31,11 @@ A file's modification time is taken just before the file is read. It is a hint, 
 
 A file's hash is of exactly the bytes that were parsed. Each file is read once, and that content is both hashed and parsed, so the hash always describes the configuration that was loaded, never a later version of the file. This includes the base configuration file at startup, which is read before the startup attempt begins. A file that could not be read has no hash.
 
-A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with the hash of the content it wrote. It can tell that its change was rejected when an attempt that was not accepted, and that started after the newest attempt the client saw before it wrote the file, lists the file with that hash. An older rejected attempt can list the same hash, for example when the client writes content that was rejected before, so it does not show what happened to the new write. A hash identifies content, not a write. This check links a rejection to the client's write only if nothing but that write put those bytes in the file after the newest attempt the client saw. If the file already held them, or another writer wrote the same bytes in between, an attempt that started before the write can have read them and rejected them for another reason. A rejection then describes the content, not the write.
+A hash identifies content, not a write. A client that has just changed a configuration file can only link an attempt to its own write if no other write could have produced the same bytes. It can make sure of this by adding a random value to what it writes, for example in a YAML comment, which is ignored when the configuration is loaded. With content like that, the client can tell that its change is running when the last accepted attempt lists that file with the hash of the content it wrote, and that its change was rejected when any attempt that was not accepted lists the file with that hash. Without a random value, a rejected attempt with the same hash can have read the same bytes from an earlier write, before the client's write, and rejected them for a reason that has since gone away, so it only shows that the content was rejected at some point.
 
-An attempt that could not read the file lists it with an error and no hash. A client waiting for its hash treats a later attempt like that as a failure to read the file, not as a result for its content. The attempt says why it was rejected. The file says why too when the file itself could not be loaded, but not when every file loaded and the combined configuration could not be decoded.
+An attempt that could not read the file lists it with an error and no hash. A client waiting for its hash treats an attempt like that, with a higher sequence number than the newest attempt it saw before writing, as a failure to read the file, not as a result for its content. The attempt says why it was rejected. The file says why too when the file itself could not be loaded, but not when every file loaded and the combined configuration could not be decoded.
+
+Because only the most recent attempts are kept, the attempt that read a client's change can drop out of the list before the client sees it. The client can tell this has happened when the oldest attempt listed has a sequence number more than one higher than the newest attempt it saw before writing.
 
 Modification times are only a hint that a change has loaded. Copies and syncs can keep a file's modification time, and edits close together can share one, so an earlier attempt can already list the time a client is waiting for.
 

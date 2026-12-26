@@ -109,6 +109,38 @@ func TestOnlyRecentLoadAttemptsAreKept(t *testing.T) {
 	assert.False(t, attempts[0].StartedAt.Before(attempts[len(attempts)-1].StartedAt), "attempts are newest first")
 }
 
+func TestLoadAttemptsAreNumberedInTheOrderTheyBegan(t *testing.T) {
+	cfg, path := loadReloadTestConfigIn(t, t.TempDir(), "logLevel: INFO\n")
+	require.NoError(t, config.ReloadFromFile(cfg, config.DefaultConfig(), path))
+
+	writeReloadTestConfig(t, path, "logLevel: [\n")
+	require.Error(t, config.ReloadFromFile(cfg, config.DefaultConfig(), path))
+
+	attempts, lastAccepted := config.ConfigLoadAttempts()
+	require.GreaterOrEqual(t, len(attempts), 3)
+
+	assert.NotZero(t, attempts[2].Sequence)
+	assert.Equal(t, attempts[2].Sequence+1, attempts[1].Sequence)
+	assert.Equal(t, attempts[1].Sequence+1, attempts[0].Sequence)
+
+	require.NotNil(t, lastAccepted)
+	assert.Equal(t, attempts[1].Sequence, lastAccepted.Sequence, "the last accepted attempt keeps its number")
+}
+
+func TestSequenceShowsWhenOlderAttemptsWereDropped(t *testing.T) {
+	cfg, path := loadReloadTestConfigIn(t, t.TempDir(), "logLevel: INFO\n")
+	before, _ := config.ConfigLoadAttempts()
+	noted := before[0].Sequence
+
+	for range 25 {
+		require.NoError(t, config.ReloadFromFile(cfg, config.DefaultConfig(), path))
+	}
+
+	attempts, _ := config.ConfigLoadAttempts()
+	assert.Equal(t, noted+25, attempts[0].Sequence)
+	assert.Greater(t, attempts[len(attempts)-1].Sequence, noted+1, "a gap after the noted attempt means some attempts are no longer listed")
+}
+
 func TestReturnedLoadAttemptsAreCopies(t *testing.T) {
 	loadConfigWithInclude(t, "logLevel: DEBUG\n")
 

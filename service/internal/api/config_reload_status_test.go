@@ -99,6 +99,7 @@ func TestGetConfigReloadStatusReportsRejectedReloadAndRunningConfig(t *testing.T
 	require.NotNil(t, res.Msg.LastAccepted)
 	assert.True(t, res.Msg.LastAccepted.Accepted)
 	assert.True(t, res.Msg.LastAccepted.Startup, "the startup config is still the one running")
+	assert.Less(t, res.Msg.LastAccepted.Sequence, latest.Sequence, "the rejected reload began after the running config's load")
 
 	started, err := time.Parse(time.RFC3339Nano, latest.StartedAt)
 	require.NoError(t, err)
