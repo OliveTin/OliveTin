@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
+	"github.com/OliveTin/OliveTin/gen/olivetin/api/v1/apiv1connect"
 	config "github.com/OliveTin/OliveTin/internal/config"
 )
 
@@ -42,13 +43,36 @@ func loadConfigWithBrokenIncludeReload(t *testing.T) (*config.Config, string) {
 	return cfg, includePath
 }
 
+const configReloadStatusTestUserHeader = "X-Ot-User"
+
+func grantConfigReloadStatusToAutomationUser(cfg *config.Config) {
+	cfg.AuthHttpHeaderUsername = configReloadStatusTestUserHeader
+	cfg.AccessControlLists = append(cfg.AccessControlLists, &config.AccessControlList{
+		Name:           "automation",
+		MatchUsernames: []string{"automation"},
+		Policy: config.ConfigurationPolicy{
+			ShowConfigReloadStatus: true,
+		},
+	})
+}
+
+func callGetConfigReloadStatusAs(client apiv1connect.OliveTinApiServiceClient, username string) (*connect.Response[apiv1.GetConfigReloadStatusResponse], error) {
+	req := connect.NewRequest(&apiv1.GetConfigReloadStatusRequest{})
+	if username != "" {
+		req.Header().Set(configReloadStatusTestUserHeader, username)
+	}
+
+	return client.GetConfigReloadStatus(context.Background(), req)
+}
+
 func TestGetConfigReloadStatusReportsRejectedReloadAndRunningConfig(t *testing.T) {
 	cfg, includePath := loadConfigWithBrokenIncludeReload(t)
+	grantConfigReloadStatusToAutomationUser(cfg)
 
 	testServer, client := getNewTestServerAndClient(cfg)
 	defer testServer.Close()
 
-	res, err := client.GetConfigReloadStatus(context.Background(), connect.NewRequest(&apiv1.GetConfigReloadStatusRequest{}))
+	res, err := callGetConfigReloadStatusAs(client, "automation")
 	require.NoError(t, err)
 
 	require.NotEmpty(t, res.Msg.Attempts)
@@ -79,14 +103,62 @@ func TestGetConfigReloadStatusReportsRejectedReloadAndRunningConfig(t *testing.T
 	assert.False(t, finished.Before(started))
 }
 
-func TestGetConfigReloadStatusRequiresDiagnosticsPermission(t *testing.T) {
+// The reload status lists every config file without the per-action filtering
+// that Diagnostics applies, so showDiagnostics, which everyone has by default,
+// must not be enough to read it.
+func TestGetConfigReloadStatusIsDeniedByDefault(t *testing.T) {
 	cfg, _ := loadConfigWithBrokenIncludeReload(t)
-	cfg.DefaultPolicy.ShowDiagnostics = false
+	require.True(t, cfg.DefaultPolicy.ShowDiagnostics)
+	require.False(t, cfg.DefaultPolicy.ShowConfigReloadStatus)
 
 	testServer, client := getNewTestServerAndClient(cfg)
 	defer testServer.Close()
 
-	_, err := client.GetConfigReloadStatus(context.Background(), connect.NewRequest(&apiv1.GetConfigReloadStatusRequest{}))
+	_, err := callGetConfigReloadStatusAs(client, "")
 	require.Error(t, err)
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+}
+
+func TestGetConfigReloadStatusIsOnlyAllowedForUsersGrantedThePolicy(t *testing.T) {
+	cfg, _ := loadConfigWithBrokenIncludeReload(t)
+	grantConfigReloadStatusToAutomationUser(cfg)
+
+	testServer, client := getNewTestServerAndClient(cfg)
+	defer testServer.Close()
+
+	_, err := callGetConfigReloadStatusAs(client, "automation")
+	require.NoError(t, err)
+
+	for _, username := range []string{"someone-else", ""} {
+		_, err := callGetConfigReloadStatusAs(client, username)
+		require.Error(t, err, "user %q was not granted the policy", username)
+		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	}
+}
+
+func TestGetConfigReloadStatusFollowsTheDefaultPolicy(t *testing.T) {
+	cfg, _ := loadConfigWithBrokenIncludeReload(t)
+	cfg.DefaultPolicy.ShowConfigReloadStatus = true
+
+	testServer, client := getNewTestServerAndClient(cfg)
+	defer testServer.Close()
+
+	_, err := callGetConfigReloadStatusAs(client, "")
+	require.NoError(t, err)
+}
+
+func TestInitReportsTheConfigReloadStatusPolicy(t *testing.T) {
+	cfg, _ := loadConfigWithBrokenIncludeReload(t)
+	grantConfigReloadStatusToAutomationUser(cfg)
+
+	testServer, client := getNewTestServerAndClient(cfg)
+	defer testServer.Close()
+
+	for username, want := range map[string]bool{"automation": true, "someone-else": false} {
+		req := connect.NewRequest(&apiv1.InitRequest{})
+		req.Header().Set(configReloadStatusTestUserHeader, username)
+		res, err := client.Init(context.Background(), req)
+		require.NoError(t, err)
+		assert.Equal(t, want, res.Msg.EffectivePolicy.ShowConfigReloadStatus, username)
+	}
 }

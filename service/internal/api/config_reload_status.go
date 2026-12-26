@@ -9,14 +9,16 @@ import (
 
 	apiv1 "github.com/OliveTin/OliveTin/gen/olivetin/api/v1"
 	"github.com/OliveTin/OliveTin/internal/auth"
+	authpublic "github.com/OliveTin/OliveTin/internal/auth/authpublic"
 	"github.com/OliveTin/OliveTin/internal/config"
 )
 
-// GetConfigReloadStatus shows config file paths and load errors, the same
-// information as the Diagnostics page, so it needs the same permission.
+// GetConfigReloadStatus lists every config file and when it changed, without
+// the per-action filtering that Diagnostics applies, so it needs its own
+// policy, which is off unless an operator grants it.
 func (api *oliveTinAPI) GetConfigReloadStatus(ctx ctx.Context, req *connect.Request[apiv1.GetConfigReloadStatusRequest]) (*connect.Response[apiv1.GetConfigReloadStatusResponse], error) {
 	user := auth.UserFromApiCall(ctx, req, api.cfg)
-	if !userCanSeeDiagnostics(user) {
+	if !userCanSeeConfigReloadStatus(user) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("config reload status is not available for your account"))
 	}
 
@@ -35,6 +37,10 @@ func (api *oliveTinAPI) GetConfigReloadStatus(ctx ctx.Context, req *connect.Requ
 	}
 
 	return connect.NewResponse(res), nil
+}
+
+func userCanSeeConfigReloadStatus(user *authpublic.AuthenticatedUser) bool {
+	return user != nil && user.EffectivePolicy != nil && user.EffectivePolicy.ShowConfigReloadStatus
 }
 
 func configLoadAttemptToPb(attempt config.ConfigLoadAttempt) *apiv1.ConfigLoadAttempt {

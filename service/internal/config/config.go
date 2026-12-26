@@ -178,6 +178,10 @@ type ConfigurationPolicy struct {
 	ShowDiagnostics   bool `koanf:"showDiagnostics"`
 	ShowLogList       bool `koanf:"showLogList"`
 	ShowVersionNumber bool `koanf:"showVersionNumber"`
+	// ShowConfigReloadStatus is off by default, unlike the other policies,
+	// because the reload status lists every config file and when it was
+	// changed, without the per-action filtering that Diagnostics applies.
+	ShowConfigReloadStatus bool `koanf:"showConfigReloadStatus"`
 }
 
 // FeaturesConfig holds global opt-in feature flags. New flags default to false.

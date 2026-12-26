@@ -101,6 +101,7 @@ message EffectivePolicy {
 	bool show_diagnostics = 1;
 	bool show_log_list = 2;
 	bool show_version_number = 3;
+	bool show_config_reload_status = 4;
 }
 
 // Features are global opt-in flags from config.yaml features.*.

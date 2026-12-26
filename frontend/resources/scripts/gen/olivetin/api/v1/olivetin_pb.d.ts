@@ -424,6 +424,11 @@ export declare type EffectivePolicy = Message<"olivetin.api.v1.EffectivePolicy">
    * @generated from field: bool show_version_number = 3;
    */
   showVersionNumber: boolean;
+
+  /**
+   * @generated from field: bool show_config_reload_status = 4;
+   */
+  showConfigReloadStatus: boolean;
 };
 
 /**

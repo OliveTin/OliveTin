@@ -30,4 +30,4 @@ A file's modification time is taken just before the file is read. If the file is
 
 A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with a modification time at or after the file's own modification time. A newer attempt that was rejected names the file that could not be loaded and why.
 
-The reload status shows configuration file paths and load errors, the same information as the Diagnostics page, so only users who may view Diagnostics may read it.
+The reload status lists the path and modification time of every configuration file, without the per-action filtering that Diagnostics applies to configuration source files. Reading it therefore needs its own policy, which is off by default for everyone, including users who may view Diagnostics and guests. An operator grants it through the default policy or an access control list policy. A guest who must log in never has it.

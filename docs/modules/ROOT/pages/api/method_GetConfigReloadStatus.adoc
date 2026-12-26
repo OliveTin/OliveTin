@@ -3,7 +3,7 @@
 
 `GetConfigReloadStatus` tells you whether OliveTin accepted the configuration it last tried to load, and which config files, with their modification times, the running configuration was loaded from. It is useful for an app or script that edits a config file, such as a file in an xref:reference/includes.adoc[include directory], and needs to know when its change is running, or why it was rejected.
 
-You need permission to view the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page (`showDiagnostics`) to call it. Otherwise it returns `permission_denied`.
+You need the `showConfigReloadStatus` policy to call it. Otherwise it returns `permission_denied`. The policy is off by default, even for users who can see the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page, because the response lists every config file. Grant it with an ACL; see xref:security/acl.adoc#config-reload-status-policy[Allowing an app to check config reloads].
 
 .curl
 ----
