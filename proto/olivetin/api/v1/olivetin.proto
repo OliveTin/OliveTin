@@ -468,6 +468,9 @@ message GetConfigReloadStatusResponse {
 	// The config that is running now. It can be older than every entry in
 	// attempts. Unset if no config has been accepted.
 	ConfigLoadAttempt last_accepted = 2;
+	// Changes each time OliveTin starts. Attempt sequence numbers start again
+	// at 1 then, so they can only be compared within one instance_id.
+	string instance_id = 3;
 }
 
 message InitRequest {}

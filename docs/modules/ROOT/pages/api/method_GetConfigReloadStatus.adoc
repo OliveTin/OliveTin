@@ -105,7 +105,8 @@ This response is from a server where an included file was saved with a YAML erro
       }
     ],
     "sequence": 3
-  }
+  },
+  "instanceId": "BV5ZQ3LIWTKVXF6HM2OCJ4YR7N"
 }
 ----
 
@@ -113,6 +114,7 @@ This response is from a server where an included file was saved with a YAML erro
 
 `attempts`:: The most recent attempts to load the config, newest first. OliveTin keeps the last 20, in memory, so the list starts again when OliveTin restarts.
 `lastAccepted`:: The attempt whose config is running now. It can be older than every entry in `attempts`. It is `null` if no config has been accepted.
+`instanceId`:: Changes each time OliveTin starts. `sequence` starts again at 1 then, so only compare `sequence` values that came with the same `instanceId`.
 
 Each attempt has:
 
@@ -130,17 +132,17 @@ Each attempt has:
 
 == Checking that a change to a config file is running
 
-. Call `GetConfigReloadStatus`, and note the `sequence` of the newest attempt, `attempts[0]`.
+. Call `GetConfigReloadStatus`, and note the `instanceId` and the `sequence` of the newest attempt, `attempts[0]`, or 0 if there are none. This is the last attempt you have seen.
 . Make the content you are about to write unique, for example by adding a YAML comment with a random value, such as `# write-id: 8f2c91d04b7e`. Then write the file, and compute the SHA-256 of the bytes you wrote.
-. Call `GetConfigReloadStatus` until one of these is true:
+. Call `GetConfigReloadStatus` until one of the conditions below is true. After each call, note the newest `sequence` as the last attempt you have seen. If `instanceId` has changed, OliveTin has restarted: count every attempt listed as unseen, then note the new `instanceId`.
 ** `lastAccepted.files` lists the file with your `sha256`. Your change is running.
 ** any attempt lists the file with your `sha256` and has `accepted: false`. That attempt read your change and rejected it, and the config from before it is still running. The attempt's `error` says why. If your file itself could not be loaded, for example because of a YAML syntax error, the file's `error` says why too. If every file loaded but the combined config could not be decoded, only the attempt has an `error`.
-** an attempt with a higher `sequence` than the one you noted lists the file with an empty `sha256` and a non-empty `error`. OliveTin could not read the file, for example because it was removed or its permissions changed. Check the file, then write it again with a new random value.
-** the oldest attempt in `attempts` has a `sequence` more than one higher than the one you noted, and none of the above is true. More than 20 attempts began since you noted it, so the one that read your change may no longer be listed. Write the file again with a new random value.
+** an attempt you have not seen before lists the file with an empty `sha256` and a non-empty `error`. OliveTin could not read the file, for example because it was removed or its permissions changed. Check the file, then write it again with a new random value.
+** the oldest attempt in `attempts` has a `sequence` more than one higher than the last attempt you saw, with the same `instanceId`, and none of the above is true. More than 20 attempts began between two of your calls, so some you never saw are no longer listed. One of them may have read your change, or none of them may have, and the response cannot tell you which. Do not take this as a result: write the file again with a new random value and start again. Calling more often makes this unlikely.
 
 The random value is what makes the result certain. A `sha256` identifies content, not a write: without the random value, an attempt can list the same `sha256` because it read the same bytes from an earlier write, by you or by another writer, before your write, and rejected them for a reason that has since gone away, such as another included file that was invalid at the time. With the random value, no other write produces those bytes, so any attempt that lists your `sha256` read your write. YAML comments are ignored when the config is loaded, so the value changes nothing else.
 
-Use `sequence`, not `startedAt`, to tell whether an attempt began after the one you noted. `sequence` is not affected if the server's clock is set back, and needs no comparison with your own clock. If the newest attempt has a lower `sequence` than the one you noted, OliveTin has restarted, and every attempt listed began after the one you noted.
+Use `sequence` and `instanceId`, not `startedAt`, to tell which attempts you have not seen. They are not affected if the server's clock is set back, and need no comparison with your own clock. Comparing `instanceId` catches a restart even when the new run has already made as many attempts as the old one had.
 
 `sha256` is computed from the same bytes OliveTin parsed, so it always matches the content that was loaded, even if the file changed again while it was being read.
 

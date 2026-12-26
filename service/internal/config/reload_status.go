@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"slices"
 	"sync"
 	"time"
@@ -42,6 +43,16 @@ var (
 	lastAcceptedLoad   *ConfigLoadAttempt
 	loadAttemptCount   uint32
 )
+
+// loadStatusInstanceID changes each time OliveTin starts, because attempt
+// sequence numbers start again at 1, so a client that polls across a restart
+// can tell that the numbers it saw before no longer apply.
+var loadStatusInstanceID = rand.Text()
+
+// LoadStatusInstanceID identifies this run of OliveTin for the reload status.
+func LoadStatusInstanceID() string {
+	return loadStatusInstanceID
+}
 
 // loadMu serializes config loads, as a change to config.yaml and a change in
 // the include directory can each start a reload at the same time.

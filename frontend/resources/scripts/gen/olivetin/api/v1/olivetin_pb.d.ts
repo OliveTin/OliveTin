@@ -1969,6 +1969,14 @@ export declare type GetConfigReloadStatusResponse = Message<"olivetin.api.v1.Get
    * @generated from field: olivetin.api.v1.ConfigLoadAttempt last_accepted = 2;
    */
   lastAccepted?: ConfigLoadAttempt | undefined;
+
+  /**
+   * Changes each time OliveTin starts. Attempt sequence numbers start again
+   * at 1 then, so they can only be compared within one instance_id.
+   *
+   * @generated from field: string instance_id = 3;
+   */
+  instanceId: string;
 };
 
 /**

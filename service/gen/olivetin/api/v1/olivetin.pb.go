@@ -4469,7 +4469,10 @@ type GetConfigReloadStatusResponse struct {
 	Attempts []*ConfigLoadAttempt `protobuf:"bytes,1,rep,name=attempts,proto3" json:"attempts,omitempty"`
 	// The config that is running now. It can be older than every entry in
 	// attempts. Unset if no config has been accepted.
-	LastAccepted  *ConfigLoadAttempt `protobuf:"bytes,2,opt,name=last_accepted,json=lastAccepted,proto3" json:"last_accepted,omitempty"`
+	LastAccepted *ConfigLoadAttempt `protobuf:"bytes,2,opt,name=last_accepted,json=lastAccepted,proto3" json:"last_accepted,omitempty"`
+	// Changes each time OliveTin starts. Attempt sequence numbers start again
+	// at 1 then, so they can only be compared within one instance_id.
+	InstanceId    string `protobuf:"bytes,3,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4516,6 +4519,13 @@ func (x *GetConfigReloadStatusResponse) GetLastAccepted() *ConfigLoadAttempt {
 		return x.LastAccepted
 	}
 	return nil
+}
+
+func (x *GetConfigReloadStatusResponse) GetInstanceId() string {
+	if x != nil {
+		return x.InstanceId
+	}
+	return ""
 }
 
 type InitRequest struct {
@@ -5772,10 +5782,12 @@ const file_olivetin_api_v1_olivetin_proto_rawDesc = "" +
 	"\baccepted\x18\x04 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12;\n" +
 	"\x05files\x18\x06 \x03(\v2%.olivetin.api.v1.ConfigFileLoadStatusR\x05files\x12\x1a\n" +
-	"\bsequence\x18\a \x01(\rR\bsequence\"\xa8\x01\n" +
+	"\bsequence\x18\a \x01(\rR\bsequence\"\xc9\x01\n" +
 	"\x1dGetConfigReloadStatusResponse\x12>\n" +
 	"\battempts\x18\x01 \x03(\v2\".olivetin.api.v1.ConfigLoadAttemptR\battempts\x12G\n" +
-	"\rlast_accepted\x18\x02 \x01(\v2\".olivetin.api.v1.ConfigLoadAttemptR\flastAccepted\"\r\n" +
+	"\rlast_accepted\x18\x02 \x01(\v2\".olivetin.api.v1.ConfigLoadAttemptR\flastAccepted\x12\x1f\n" +
+	"\vinstance_id\x18\x03 \x01(\tR\n" +
+	"instanceId\"\r\n" +
 	"\vInitRequest\"\x89\v\n" +
 	"\fInitResponse\x12\x1e\n" +
 	"\n" +

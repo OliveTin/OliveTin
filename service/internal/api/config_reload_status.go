@@ -25,7 +25,8 @@ func (api *oliveTinAPI) GetConfigReloadStatus(ctx ctx.Context, req *connect.Requ
 	attempts, lastAccepted := config.ConfigLoadAttempts()
 
 	res := &apiv1.GetConfigReloadStatusResponse{
-		Attempts: make([]*apiv1.ConfigLoadAttempt, 0, len(attempts)),
+		InstanceId: config.LoadStatusInstanceID(),
+		Attempts:   make([]*apiv1.ConfigLoadAttempt, 0, len(attempts)),
 	}
 
 	for _, attempt := range attempts {

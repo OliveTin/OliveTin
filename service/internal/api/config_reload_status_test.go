@@ -101,6 +101,11 @@ func TestGetConfigReloadStatusReportsRejectedReloadAndRunningConfig(t *testing.T
 	assert.True(t, res.Msg.LastAccepted.Startup, "the startup config is still the one running")
 	assert.Less(t, res.Msg.LastAccepted.Sequence, latest.Sequence, "the rejected reload began after the running config's load")
 
+	again, err := callGetConfigReloadStatusAs(client, "automation")
+	require.NoError(t, err)
+	assert.NotEmpty(t, res.Msg.InstanceId)
+	assert.Equal(t, res.Msg.InstanceId, again.Msg.InstanceId, "the instance id only changes when OliveTin restarts")
+
 	started, err := time.Parse(time.RFC3339Nano, latest.StartedAt)
 	require.NoError(t, err)
 	finished, err := time.Parse(time.RFC3339Nano, latest.FinishedAt)
