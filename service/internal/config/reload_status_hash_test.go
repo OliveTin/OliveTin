@@ -88,3 +88,23 @@ func TestAFileThatCannotBeReadHasNoHash(t *testing.T) {
 	assert.NotEmpty(t, file.Error)
 	assert.NotEqual(t, path, missing)
 }
+
+// Every file can load while the combined config still cannot be decoded. The
+// attempt then carries the error, the files do not, and the file's hash still
+// shows which version was rejected.
+func TestDecodeRejectionIsRecordedOnTheAttemptWithTheHashOfTheFile(t *testing.T) {
+	cfg, path, includePath := loadConfigWithInclude(t, includedActions)
+
+	undecodable := "actions:\n  - id: backup\n    title: Backup\n    shell: echo backup\n    timeout: [not, a, number]\n"
+	writeReloadTestConfig(t, includePath, undecodable)
+	require.Error(t, config.ReloadFromFile(cfg, config.DefaultConfig(), path))
+
+	attempts, _ := config.ConfigLoadAttempts()
+
+	assert.False(t, attempts[0].Accepted)
+	assert.NotEmpty(t, attempts[0].Error)
+	for _, file := range attempts[0].Files {
+		assert.Empty(t, file.Error, "%s loaded, so it has no error of its own", file.Path)
+	}
+	assert.Equal(t, sha256Hex(undecodable), findFileStatus(t, &attempts[0], includePath).SHA256)
+}

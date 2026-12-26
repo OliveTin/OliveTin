@@ -27,7 +27,11 @@ type IncludeDirWatcher struct {
 	onChange func()
 	dir      string
 	delay    time.Duration
-	mu       sync.Mutex
+	// generation identifies the latest scheduled change. A timer that fires
+	// after it was superseded, or after the watch stopped, has an older
+	// generation and does nothing, so a burst of changes calls onChange once.
+	generation uint64
+	mu         sync.Mutex
 }
 
 func NewIncludeDirWatcher(onChange func()) *IncludeDirWatcher {
@@ -86,6 +90,7 @@ func (w *IncludeDirWatcher) Stop() {
 }
 
 func (w *IncludeDirWatcher) stopLocked() {
+	w.generation++
 	if w.timer != nil {
 		w.timer.Stop()
 		w.timer = nil
@@ -150,22 +155,29 @@ func isIncludeDirChange(event fsnotify.Event) bool {
 	return isYamlFile(name) || name == kubernetesConfigMapDataLink
 }
 
+// A timer that has already fired may be waiting for the lock, so it is
+// replaced rather than reset. Resetting it would run its callback twice.
 func (w *IncludeDirWatcher) scheduleChangeLocked() {
 	if w.timer != nil {
-		w.timer.Reset(w.delay)
-		return
+		w.timer.Stop()
 	}
 
-	w.timer = time.AfterFunc(w.delay, w.fireChange)
+	w.generation++
+	generation := w.generation
+	w.timer = time.AfterFunc(w.delay, func() {
+		w.fireChange(generation)
+	})
 }
 
-func (w *IncludeDirWatcher) fireChange() {
+func (w *IncludeDirWatcher) fireChange(generation uint64) {
 	w.mu.Lock()
-	w.timer = nil
-	watching := w.watcher != nil
+	current := generation == w.generation && w.watcher != nil
+	if current {
+		w.timer = nil
+	}
 	w.mu.Unlock()
 
-	if watching {
+	if current {
 		w.onChange()
 	}
 }

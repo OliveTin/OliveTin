@@ -30,7 +30,9 @@ A file's modification time is taken just before the file is read. If the file is
 
 A file's hash is of exactly the bytes that were parsed. Each file is read once, and that content is both hashed and parsed, so the hash always describes the configuration that was loaded, never a later version of the file. This includes the base configuration file at startup, which is read before the startup attempt begins. A file that could not be read has no hash.
 
-A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with the hash of the content it wrote. A newer attempt that was rejected lists the file with that hash, and why it could not be loaded.
+A client that has just changed a configuration file can tell that its change is running when the last accepted attempt lists that file with the hash of the content it wrote. It can tell that its change was rejected when an attempt that was not accepted lists the file with that hash. The attempt says why it was rejected. The file says why too when the file itself could not be loaded, but not when every file loaded and the combined configuration could not be decoded.
+
+Modification times are only a hint that a change has loaded. Copies and syncs can keep a file's modification time, and edits close together can share one, so an earlier attempt can already list the time a client is waiting for.
 
 A hash lets a reader confirm a guess at a file's exact content, which is one more reason the reload status needs its own policy.
 

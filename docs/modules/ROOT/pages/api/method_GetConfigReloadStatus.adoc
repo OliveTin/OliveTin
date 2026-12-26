@@ -127,10 +127,12 @@ Each attempt has:
 
 . Write the file, and compute the SHA-256 of the bytes you wrote.
 . Call `GetConfigReloadStatus` until either:
-** `lastAccepted.files` lists the file with the same `sha256`. Your change is running.
-** an attempt that started after your change has `accepted: false`, and lists the file with your `sha256` and a non-empty `error`. Your change was rejected, and the config from before it is still running.
+** `lastAccepted.files` lists the file with your `sha256`. Your change is running.
+** an attempt lists the file with your `sha256` and has `accepted: false`. That attempt read your change and rejected it, and the config from before it is still running. The attempt's `error` says why. If your file itself could not be loaded, for example because of a YAML syntax error, the file's `error` says why too. If every file loaded but the combined config could not be decoded, only the attempt has an `error`.
 
-`sha256` is computed from the same bytes OliveTin parsed, so it always matches the content that was loaded, even if the file changed again while it was being read. `modTime` is taken just before the file is read, so it is never later than the content that was loaded. You can compare it with the file's modification time instead of hashing, but a hash also tells apart two edits made within the file system's timestamp resolution.
+`sha256` is computed from the same bytes OliveTin parsed, so it always matches the content that was loaded, even if the file changed again while it was being read.
+
+Do not rely on `modTime` alone to tell that a change is running. Some tools keep a file's modification time when they copy or sync it, such as `cp -p` and `rsync -t`, and two edits close together can have the same time. In those cases a previous attempt already lists the time you are waiting for. `modTime` is taken just before the file is read, so it is never later than the content that was loaded, which makes it useful as a hint, but compare `sha256` to be sure.
 
 Because `sha256` lets someone confirm a guess at a file's exact content, only grant `showConfigReloadStatus` to users who are trusted with the config. A file with little in it besides a short secret could be guessed.
 
