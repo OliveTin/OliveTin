@@ -117,6 +117,8 @@ func getEffectivePolicy(cfg *config.Config, u *AuthenticatedUser) *config.Config
 		ShowDiagnostics:   cfg.DefaultPolicy.ShowDiagnostics,
 		ShowLogList:       cfg.DefaultPolicy.ShowLogList,
 		ShowVersionNumber: cfg.DefaultPolicy.ShowVersionNumber,
+
+		ShowConfigReloadStatus: cfg.DefaultPolicy.ShowConfigReloadStatus,
 	}
 
 	for _, acl := range cfg.AccessControlLists {
@@ -139,6 +141,10 @@ func buildConfigurationPolicy(ret *config.ConfigurationPolicy, policy config.Con
 
 	if policy.ShowVersionNumber {
 		ret.ShowVersionNumber = policy.ShowVersionNumber
+	}
+
+	if policy.ShowConfigReloadStatus {
+		ret.ShowConfigReloadStatus = policy.ShowConfigReloadStatus
 	}
 
 	return ret

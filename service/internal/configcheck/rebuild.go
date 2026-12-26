@@ -196,10 +196,7 @@ func collectIncludeIssues(cfg *config.Config) []configissues.Issue {
 		return nil
 	}
 
-	includePath := cfg.Include
-	if !filepath.IsAbs(includePath) {
-		includePath = filepath.Join(cfg.GetDir(), cfg.Include)
-	}
+	includePath := cfg.IncludeDir()
 	info, err := os.Stat(includePath)
 	if err != nil {
 		return []configissues.Issue{{

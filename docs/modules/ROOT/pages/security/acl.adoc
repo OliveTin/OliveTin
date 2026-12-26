@@ -23,14 +23,20 @@ graph TD
 
 **Policies** are a set of rules that apply to the whole of OliveTin ("global"), and not just to individual actions (like permissions are).
 
-The **defaultPolicy** is special, in that all values are set to true by default. This means that if you do not set a `defaultPolicy`, then all policies will be set to `true` by default. This is effectively what the `defaultPolicy` is set to;
+The **defaultPolicy** applies to everyone, including guests. If you do not set a `defaultPolicy`, this is what it is set to;
 
 [source,yaml]
 ----
 defaultPolicy:
   showDiagnostics: true
   showLogList: true
+  showVersionNumber: true
+  showConfigReloadStatus: false
 ----
+
+`showConfigReloadStatus` is the one policy that is `false` by default. It allows calling the xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus] API, which lists the path of every config file, when it last changed and a SHA-256 hash of its content, so grant it only to the users or groups that need it.
+
+An ACL policy can only turn a policy on. A policy that is `true` in the `defaultPolicy` stays on for everyone, even if an ACL sets it to `false`.
 
 You can override defaults using an ACL, like this;
 
@@ -48,6 +54,25 @@ defaultPolicy:
   showDiagnostics: false
   showLogList: false
 ----
+
+[#config-reload-status-policy]
+=== Allowing an app to check config reloads
+
+This example lets the `deploybot` user, and anyone in the `automation` group, call the xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus] API. Everyone else keeps the default, `false`.
+
+[source,yaml]
+----
+accessControlLists:
+  - name: config-automation
+    matchUsernames:
+      - deploybot
+    matchUsergroups:
+      - automation
+    policy:
+      showConfigReloadStatus: true
+----
+
+Users who are not matched by the ACL get a `permission_denied` error from `GetConfigReloadStatus`.
 
 == ACLs and Permissions (for Actions)
 
