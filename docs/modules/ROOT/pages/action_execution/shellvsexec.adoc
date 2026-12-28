@@ -60,13 +60,13 @@ For example, this action replaces the `TOMAIL=` line in a parameters file with a
 ----
 actions:
   - title: Set notification email
-    shell: sed -i '/'"TOMAIL="'/c\'"TOMAIL=\"{{ email }}\"" /scripts/parameters
+    shell: sed -i '/^'"TOMAIL="'/c\'"TOMAIL=\"{{ email }}\"" /scripts/parameters
     arguments:
       - name: email
         type: email
 ----
 
-The shell turns that quoted argument into `/TOMAIL=/c\TOMAIL="{{ email }}"` before `sed` sees it, so that string is the list item:
+The shell turns that quoted argument into `/^TOMAIL=/c\TOMAIL="{{ email }}"` before `sed` sees it, so that string is the list item:
 
 [source,yaml]
 .Using Exec
@@ -76,7 +76,7 @@ actions:
     exec:
       - sed
       - -i
-      - '/TOMAIL=/c\TOMAIL="{{ email }}"'
+      - '/^TOMAIL=/c\TOMAIL="{{ email }}"'
       - /scripts/parameters
     arguments:
       - name: email
