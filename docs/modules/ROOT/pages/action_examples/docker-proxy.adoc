@@ -14,14 +14,14 @@ services:
   olivetin:
     container_name: olivetin
     image: jamesread/olivetin
-	...
+    # ...
   socket-proxy:
     image: lscr.io/linuxserver/socket-proxy:latest
     container_name: socket-proxy
     environment:
       - ALLOW_START=1 #optional
       - ALLOW_STOP=1 #optional
-	  ...
+      # ...
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 ....

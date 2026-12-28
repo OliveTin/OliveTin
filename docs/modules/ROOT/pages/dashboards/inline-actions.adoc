@@ -5,12 +5,12 @@ NOTE: This feature is available in OliveTin version 3000.7.0 and later. If you a
 [source,yaml]
 ----
 dashboards:
-  - name: Main Dashboard
-	contents:
-	  - inlineAction:
-	      title: Date
-		  shell: date
-		  icon: date
+  - title: Main Dashboard
+    contents:
+      - inlineAction:
+          title: Date
+          shell: date
+          icon: date
 ----
 
 == See Also

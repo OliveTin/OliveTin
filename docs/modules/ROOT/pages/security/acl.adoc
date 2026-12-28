@@ -39,10 +39,10 @@ You can override defaults using an ACL, like this;
 accessControlLists:
   - name: admins
     matchUsergroups:
-	  - admins
-	policy:
-	  showDiagnostics: true
-	  showLogList: true
+      - admins
+    policy:
+      showDiagnostics: true
+      showLogList: true
 
 defaultPolicy:
   showDiagnostics: false
