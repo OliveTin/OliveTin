@@ -30,7 +30,7 @@ The way that you specify these two types of execution is different - `shell` exp
 ----
 actions:
   - title: List files
-	shell: ls -l /some/directory
+    shell: ls -l /some/directory
 ----
 
 [source,yaml]
@@ -38,10 +38,10 @@ actions:
 ----
 actions:
   - title: List files
-	exec:
-	  - ls
-	  - -l
-	  - /some/directory
+    exec:
+      - ls
+      - -l
+      - /some/directory
 ----
 
 When in doubt, prefer `exec` over `shell` for better security. Shell was added in both OliveTin 3k and OliveTin 2k in October 2025.
