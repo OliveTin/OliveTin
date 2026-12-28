@@ -44,6 +44,53 @@ actions:
 	  - /some/directory
 ----
 
+[#converting-shell-to-exec]
+== Converting a shell command to exec
+
+To turn a `shell:` command into `exec:`, write each argument as the command should receive it, after the shell would have finished with it:
+
+* Put each argument in its own list item, where the shell would have split on spaces.
+* Remove the shell's quoting. Quotes, backslash escapes and quoted pieces joined together are shell syntax: the shell removes them before the command runs, and `exec` has no shell to do that, so leaving them in passes them to the command as literal characters.
+* Quote the YAML item instead if it needs it. In YAML single quotes, `\` and `"` are literal, and a single quote is written as `''`.
+
+For example, this action replaces the `TOMAIL=` line in a parameters file with an email address. `email` arguments cannot be used with `shell:`:
+
+[source,yaml]
+.Using Shell (refused, because `email` is not allowed with shell)
+----
+actions:
+  - title: Set notification email
+    shell: sed -i '/'"TOMAIL="'/c\'"TOMAIL=\"{{ email }}\"" /scripts/parameters
+    arguments:
+      - name: email
+        type: email
+----
+
+The shell turns that quoted argument into `/TOMAIL=/c\TOMAIL="{{ email }}"` before `sed` sees it, so that string is the list item:
+
+[source,yaml]
+.Using Exec
+----
+actions:
+  - title: Set notification email
+    exec:
+      - sed
+      - -i
+      - '/TOMAIL=/c\TOMAIL="{{ email }}"'
+      - /scripts/parameters
+    arguments:
+      - name: email
+        type: email
+----
+
+Pipes (`|`), `&&`, redirects (`>`), variables such as `$HOME` and wildcards such as `*.log` are shell features too, so they do nothing in `exec`. Move commands that need them into a script, and run the script with `exec`, passing arguments to it as separate list items.
+
+[WARNING]
+.Where the value ends up matters too
+====
+`exec` keeps a value from being read by a shell when OliveTin runs the command, but not later. In the example above, if `/scripts/parameters` is read by a shell script with `source`, the address is read by that shell. `email` accepts valid addresses such as `"x;$(id)"@example.com`, which would run `id` when the file is sourced. If you only need ordinary addresses, use `type: shell_safe_identifier`, which allows only letters, digits and `@ . _ + -`. It is also allowed with `shell:`, so the original `shell:` command works with it unchanged.
+====
+
 When in doubt, prefer `exec` over `shell` for better security. Shell was added in both OliveTin 3k and OliveTin 2k in October 2025.
 
 == What's Next?
