@@ -14,9 +14,7 @@ import (
 
 	"github.com/OliveTin/OliveTin/internal/configissues"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/env"
-	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -53,17 +51,23 @@ var errConfigNotDecoded = errors.New("the configuration could not be decoded")
 // is still used, with its security settings failed closed, and its decode
 // error is shown on the Diagnostics page.
 func AppendSource(cfg *Config, k *koanf.Koanf, configPath string) error {
+	loadMu.Lock()
+	defer loadMu.Unlock()
+
 	log.WithFields(log.Fields{
 		"configPath": configPath,
 	}).Info("Appending cfg source")
 
+	beginLoadAttempt(true)
 	err := loadSource(cfg, k, configPath)
 	publishLoadIssues()
 
 	if errors.Is(err, ErrIncludedConfigNotLoaded) {
+		finishLoadAttempt(false, err)
 		return err
 	}
 
+	finishLoadAttempt(true, err)
 	rememberLiveLoadIssues()
 
 	if err == nil {
@@ -83,25 +87,37 @@ func NewKoanfWithEnvironment() (*koanf.Koanf, error) {
 }
 
 // ReloadFromFile loads the base config file again, the same way it was loaded
-// at startup, and replaces the live config with the result. See ReloadSource.
+// at startup, and replaces the live config with the result. See reloadSource.
 //
 // If the new config cannot be loaded, for example because of a YAML syntax
 // error, the live config is kept, the problem is shown on the Diagnostics
 // page, and an error is returned.
 func ReloadFromFile(cfg *Config, fresh *Config, configPath string) error {
+	loadMu.Lock()
+	defer loadMu.Unlock()
+
+	beginLoadAttempt(false)
+	err := reloadFromFile(cfg, fresh, configPath)
+	finishLoadAttempt(err == nil, err)
+
+	return err
+}
+
+func reloadFromFile(cfg *Config, fresh *Config, configPath string) error {
 	k, err := NewKoanfWithEnvironment()
 	if err != nil {
 		return rejectReloadWithError(fmt.Errorf("loading environment variables: %w", err))
 	}
 
-	if err := k.Load(file.Provider(configPath), yaml.Parser()); err != nil {
+	if err := loadConfigFile(k, configPath); err != nil {
+		recordLoadAttemptFileError(configPath, err)
 		return rejectReloadWithError(fmt.Errorf("loading config file %s: %w", configPath, err))
 	}
 
-	return ReloadSource(cfg, fresh, k, configPath)
+	return reloadSource(cfg, fresh, k, configPath)
 }
 
-// ReloadSource replaces the live config with one built from scratch, so that
+// reloadSource replaces the live config with one built from scratch, so that
 // settings removed from the config files are really removed. Decoding into the
 // live config would keep removed values: deleted API keys, passwords, ACL
 // permissions and trusted-header settings would stay active, and removing a
@@ -111,7 +127,7 @@ func ReloadFromFile(cfg *Config, fresh *Config, configPath string) error {
 // the base config file. If the new config cannot be decoded, or an included
 // file cannot be loaded, the live config is left as it was and an error is
 // returned.
-func ReloadSource(cfg *Config, fresh *Config, k *koanf.Koanf, configPath string) error {
+func reloadSource(cfg *Config, fresh *Config, k *koanf.Koanf, configPath string) error {
 	log.WithFields(log.Fields{
 		"configPath": configPath,
 	}).Info("Reloading cfg source")
@@ -158,6 +174,7 @@ func loadSource(cfg *Config, k *koanf.Koanf, configPath string) error {
 	configissues.BeginConfigLoad()
 	BeginLoadedSources()
 	RecordLoadedSource(configPath)
+	recordFileReadEarlier(configPath)
 	stampLoadedConfigSources(k, configPath)
 
 	if err := loadIncludedConfigsFromDir(k, configPath); err != nil {
@@ -290,10 +307,19 @@ func listenHostOrDefault(listenAddress string) (string, bool) {
 	return host, true
 }
 
-// buildIncludePath constructs the full path to the include directory.
 func buildIncludePath(k *koanf.Koanf, baseConfigPath string) string {
-	relativeIncludePath := k.String("include")
-	return filepath.Join(filepath.Dir(baseConfigPath), relativeIncludePath)
+	return resolveIncludePath(k.String("include"), filepath.Dir(baseConfigPath))
+}
+
+// resolveIncludePath resolves a relative include against the base config
+// file's directory, and uses an absolute include as it is, so included configs
+// can live outside the config directory.
+func resolveIncludePath(include string, configDir string) string {
+	if filepath.IsAbs(include) {
+		return filepath.Clean(include)
+	}
+
+	return filepath.Join(configDir, include)
 }
 
 // loadAndMergeYamlFiles loads and merges all YAML files from the include directory.
@@ -313,8 +339,7 @@ func loadAndMergeYamlFiles(k *koanf.Koanf, includePath string, yamlFiles []strin
 
 // loadIncludedConfigsFromDir loads configuration files from an include directory and merges them
 func loadIncludedConfigsFromDir(k *koanf.Koanf, baseConfigPath string) error {
-	relativeIncludePath := k.String("include")
-	if relativeIncludePath == "" {
+	if k.String("include") == "" {
 		return nil
 	}
 
@@ -385,8 +410,8 @@ func listYamlFiles(includePath string) ([]string, bool) {
 
 func loadAndMergeIncludedFile(k *koanf.Koanf, includePath, filename string) error {
 	filePath := filepath.Join(includePath, filename)
-
-	if err := k.Load(file.Provider(filePath), yaml.Parser(), koanf.WithMergeFunc(mergeFuncForSource(filePath))); err != nil {
+	if err := loadConfigFile(k, filePath, koanf.WithMergeFunc(mergeFuncForSource(filePath))); err != nil {
+		recordLoadAttemptFileError(filePath, err)
 		configissues.ReportSticky(configissues.Issue{
 			Severity:   configissues.SeverityError,
 			Code:       configissues.CodeIncludeParse,

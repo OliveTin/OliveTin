@@ -57,6 +57,16 @@ func (cfg *Config) SetDir(dir string) {
 	cfg.sourceFiles = append(cfg.sourceFiles, dir)
 }
 
+// IncludeDir returns the directory included config files are loaded from, or
+// an empty string when the config has no include.
+func (cfg *Config) IncludeDir() string {
+	if cfg.Include == "" {
+		return ""
+	}
+
+	return resolveIncludePath(cfg.Include, cfg.GetDir())
+}
+
 func (cfg *Config) GetDir() string {
 	if len(cfg.sourceFiles) == 0 {
 		return ""

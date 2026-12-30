@@ -13,7 +13,24 @@ include: config.d
 
 This will include all config files in the <config dir>/config.d/ directory.
 
+A relative path is read from the directory that holds the main configuration file. An absolute path is used as it is, so the included files can live outside the configuration directory:
+
+[source,yaml]
+----
+include: /opt/olivetin-actions
+----
+
+When running OliveTin in a container, the directory must be mounted into the container, and the path is the one inside the container. See xref:upgrade/upgrade_notes.adoc#absolute-include-paths[Upgrade Notes].
+
 Every `.yaml` and `.yml` file in the directory must load. If one cannot be loaded, for example because of a YAML syntax error, OliveTin does not start, and a xref:config.adoc#live-reload[live reload] is rejected, keeping the running config. The Diagnostics page shows an `include_parse` error naming the file. See xref:upgrade/upgrade_notes.adoc#included-config-must-load[Upgrade Notes].
+
+== Changes to included files
+
+OliveTin watches the include directory while it runs. When a `.yaml` or `.yml` file in it is created, changed, removed or renamed, OliveTin xref:config.adoc#live-reload[reloads] the config, as it does when `config.yaml` changes. Other files in the directory, such as editor swap files, are ignored. Changes made close together cause one reload.
+
+If the include directory does not exist when OliveTin starts, it is not watched, and changes to included files are loaded when `config.yaml` next changes, or when OliveTin restarts.
+
+To check from a script or app that a change to an included file was accepted, use the xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus] API.
 
 == Include Logic
 

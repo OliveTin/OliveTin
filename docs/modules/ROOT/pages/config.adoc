@@ -47,7 +47,9 @@ All configuration options are covered in the solution sections
 [#live-reload]
 == Live reload
 
-When `config.yaml` changes while OliveTin is running, OliveTin loads it again from scratch, together with any included config files. A setting you remove goes back to its default. Settings marked *Live reloadable* in the tables below take effect straight away: for example, new requests that use a user, API key, password, ACL permission or action you have removed are refused. Settings marked *Requires restart* keep their old value until OliveTin restarts. If the new file, or any included config file, cannot be loaded, for example because of a YAML syntax error, OliveTin keeps the configuration it had and reports the problem on the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page.
+When `config.yaml`, or a YAML file in its xref:reference/includes.adoc[include directory], changes while OliveTin is running, OliveTin loads it again from scratch, together with any included config files. A setting you remove goes back to its default. Settings marked *Live reloadable* in the tables below take effect straight away: for example, new requests that use a user, API key, password, ACL permission or action you have removed are refused. Settings marked *Requires restart* keep their old value until OliveTin restarts. If the new file, or any included config file, cannot be loaded, for example because of a YAML syntax error, OliveTin keeps the configuration it had and reports the problem on the xref:advanced_configuration/diagnostics.adoc[Diagnostics] page.
+
+To check from a script or app whether a reload was accepted, and which version of each config file is running, use the xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus] API.
 
 If you change a setting that needs a restart, such as an OAuth2 provider's client ID or secret, restart OliveTin.
 
@@ -110,6 +112,7 @@ Past logs follow the action as it is configured now. Who can see an execution's 
 | `authRequireGuestsToLogin` | Makes guests log in before they can do anything. Guests can only call the API to log in, and get no permissions: all default permissions are set to false, and ACLs never apply to guests. See xref:security/example_login_required.adoc[Login required]. | `false` | Live reloadable | xref:security/acl.adoc[Access Control Lists]
 | `defaultPermissions` | The default permissions to use. | `[]` | Live reloadable | xref:security/acl.adoc[Access Control Lists]
 | `accessControlLists` | The list of access control lists. | `[]` | Live reloadable | xref:security/acl.adoc[Access Control Lists]
+| `defaultPolicy.showConfigReloadStatus` | Allow calling the `GetConfigReloadStatus` API, which lists every config file, when it last changed, and a hash of its content. Usually granted to one automation user or group through an ACL policy. | `false` | Live reloadable | xref:api/method_GetConfigReloadStatus.adoc[GetConfigReloadStatus]
 | `security.headerContentSecurityPolicy` | Whether to send a `Content-Security-Policy` header from the single HTTP frontend. | `true` | Live reloadable | xref:security/content_security_policy.adoc[Content Security Policy headers]
 | `security.contentSecurityPolicy` | CSP header value when `security.headerContentSecurityPolicy` is enabled. If empty, a built-in default is used. | (built-in default) | Live reloadable | xref:security/content_security_policy.adoc[Content Security Policy headers]
 | `security.headerXFrameOptions` | Whether to send an `X-Frame-Options` header from the single HTTP frontend. | `true` | Live reloadable | xref:security/embedding_iframe.adoc[Embedding OliveTin in an iframe]

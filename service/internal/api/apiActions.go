@@ -126,6 +126,8 @@ func buildEffectivePolicy(policy *config.ConfigurationPolicy) *apiv1.EffectivePo
 		ShowDiagnostics:   policy.ShowDiagnostics,
 		ShowLogList:       policy.ShowLogList,
 		ShowVersionNumber: policy.ShowVersionNumber,
+
+		ShowConfigReloadStatus: policy.ShowConfigReloadStatus,
 	}
 
 	return ret

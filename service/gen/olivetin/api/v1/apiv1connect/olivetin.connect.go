@@ -99,6 +99,9 @@ const (
 	// OliveTinApiServiceGetDiagnosticsProcedure is the fully-qualified name of the OliveTinApiService's
 	// GetDiagnostics RPC.
 	OliveTinApiServiceGetDiagnosticsProcedure = "/olivetin.api.v1.OliveTinApiService/GetDiagnostics"
+	// OliveTinApiServiceGetConfigReloadStatusProcedure is the fully-qualified name of the
+	// OliveTinApiService's GetConfigReloadStatus RPC.
+	OliveTinApiServiceGetConfigReloadStatusProcedure = "/olivetin.api.v1.OliveTinApiService/GetConfigReloadStatus"
 	// OliveTinApiServiceInitProcedure is the fully-qualified name of the OliveTinApiService's Init RPC.
 	OliveTinApiServiceInitProcedure = "/olivetin.api.v1.OliveTinApiService/Init"
 	// OliveTinApiServiceGetActionBindingProcedure is the fully-qualified name of the
@@ -142,6 +145,7 @@ type OliveTinApiServiceClient interface {
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
 	EventStream(context.Context, *connect.Request[v1.EventStreamRequest]) (*connect.ServerStreamForClient[v1.EventStreamResponse], error)
 	GetDiagnostics(context.Context, *connect.Request[v1.GetDiagnosticsRequest]) (*connect.Response[v1.GetDiagnosticsResponse], error)
+	GetConfigReloadStatus(context.Context, *connect.Request[v1.GetConfigReloadStatusRequest]) (*connect.Response[v1.GetConfigReloadStatusResponse], error)
 	Init(context.Context, *connect.Request[v1.InitRequest]) (*connect.Response[v1.InitResponse], error)
 	GetActionBinding(context.Context, *connect.Request[v1.GetActionBindingRequest]) (*connect.Response[v1.GetActionBindingResponse], error)
 	GetEntities(context.Context, *connect.Request[v1.GetEntitiesRequest]) (*connect.Response[v1.GetEntitiesResponse], error)
@@ -291,6 +295,12 @@ func NewOliveTinApiServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(oliveTinApiServiceMethods.ByName("GetDiagnostics")),
 			connect.WithClientOptions(opts...),
 		),
+		getConfigReloadStatus: connect.NewClient[v1.GetConfigReloadStatusRequest, v1.GetConfigReloadStatusResponse](
+			httpClient,
+			baseURL+OliveTinApiServiceGetConfigReloadStatusProcedure,
+			connect.WithSchema(oliveTinApiServiceMethods.ByName("GetConfigReloadStatus")),
+			connect.WithClientOptions(opts...),
+		),
 		init: connect.NewClient[v1.InitRequest, v1.InitResponse](
 			httpClient,
 			baseURL+OliveTinApiServiceInitProcedure,
@@ -342,6 +352,7 @@ type oliveTinApiServiceClient struct {
 	logout                  *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
 	eventStream             *connect.Client[v1.EventStreamRequest, v1.EventStreamResponse]
 	getDiagnostics          *connect.Client[v1.GetDiagnosticsRequest, v1.GetDiagnosticsResponse]
+	getConfigReloadStatus   *connect.Client[v1.GetConfigReloadStatusRequest, v1.GetConfigReloadStatusResponse]
 	init                    *connect.Client[v1.InitRequest, v1.InitResponse]
 	getActionBinding        *connect.Client[v1.GetActionBindingRequest, v1.GetActionBindingResponse]
 	getEntities             *connect.Client[v1.GetEntitiesRequest, v1.GetEntitiesResponse]
@@ -462,6 +473,11 @@ func (c *oliveTinApiServiceClient) GetDiagnostics(ctx context.Context, req *conn
 	return c.getDiagnostics.CallUnary(ctx, req)
 }
 
+// GetConfigReloadStatus calls olivetin.api.v1.OliveTinApiService.GetConfigReloadStatus.
+func (c *oliveTinApiServiceClient) GetConfigReloadStatus(ctx context.Context, req *connect.Request[v1.GetConfigReloadStatusRequest]) (*connect.Response[v1.GetConfigReloadStatusResponse], error) {
+	return c.getConfigReloadStatus.CallUnary(ctx, req)
+}
+
 // Init calls olivetin.api.v1.OliveTinApiService.Init.
 func (c *oliveTinApiServiceClient) Init(ctx context.Context, req *connect.Request[v1.InitRequest]) (*connect.Response[v1.InitResponse], error) {
 	return c.init.CallUnary(ctx, req)
@@ -512,6 +528,7 @@ type OliveTinApiServiceHandler interface {
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
 	EventStream(context.Context, *connect.Request[v1.EventStreamRequest], *connect.ServerStream[v1.EventStreamResponse]) error
 	GetDiagnostics(context.Context, *connect.Request[v1.GetDiagnosticsRequest]) (*connect.Response[v1.GetDiagnosticsResponse], error)
+	GetConfigReloadStatus(context.Context, *connect.Request[v1.GetConfigReloadStatusRequest]) (*connect.Response[v1.GetConfigReloadStatusResponse], error)
 	Init(context.Context, *connect.Request[v1.InitRequest]) (*connect.Response[v1.InitResponse], error)
 	GetActionBinding(context.Context, *connect.Request[v1.GetActionBindingRequest]) (*connect.Response[v1.GetActionBindingResponse], error)
 	GetEntities(context.Context, *connect.Request[v1.GetEntitiesRequest]) (*connect.Response[v1.GetEntitiesResponse], error)
@@ -657,6 +674,12 @@ func NewOliveTinApiServiceHandler(svc OliveTinApiServiceHandler, opts ...connect
 		connect.WithSchema(oliveTinApiServiceMethods.ByName("GetDiagnostics")),
 		connect.WithHandlerOptions(opts...),
 	)
+	oliveTinApiServiceGetConfigReloadStatusHandler := connect.NewUnaryHandler(
+		OliveTinApiServiceGetConfigReloadStatusProcedure,
+		svc.GetConfigReloadStatus,
+		connect.WithSchema(oliveTinApiServiceMethods.ByName("GetConfigReloadStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
 	oliveTinApiServiceInitHandler := connect.NewUnaryHandler(
 		OliveTinApiServiceInitProcedure,
 		svc.Init,
@@ -727,6 +750,8 @@ func NewOliveTinApiServiceHandler(svc OliveTinApiServiceHandler, opts ...connect
 			oliveTinApiServiceEventStreamHandler.ServeHTTP(w, r)
 		case OliveTinApiServiceGetDiagnosticsProcedure:
 			oliveTinApiServiceGetDiagnosticsHandler.ServeHTTP(w, r)
+		case OliveTinApiServiceGetConfigReloadStatusProcedure:
+			oliveTinApiServiceGetConfigReloadStatusHandler.ServeHTTP(w, r)
 		case OliveTinApiServiceInitProcedure:
 			oliveTinApiServiceInitHandler.ServeHTTP(w, r)
 		case OliveTinApiServiceGetActionBindingProcedure:
@@ -830,6 +855,10 @@ func (UnimplementedOliveTinApiServiceHandler) EventStream(context.Context, *conn
 
 func (UnimplementedOliveTinApiServiceHandler) GetDiagnostics(context.Context, *connect.Request[v1.GetDiagnosticsRequest]) (*connect.Response[v1.GetDiagnosticsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("olivetin.api.v1.OliveTinApiService.GetDiagnostics is not implemented"))
+}
+
+func (UnimplementedOliveTinApiServiceHandler) GetConfigReloadStatus(context.Context, *connect.Request[v1.GetConfigReloadStatusRequest]) (*connect.Response[v1.GetConfigReloadStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("olivetin.api.v1.OliveTinApiService.GetConfigReloadStatus is not implemented"))
 }
 
 func (UnimplementedOliveTinApiServiceHandler) Init(context.Context, *connect.Request[v1.InitRequest]) (*connect.Response[v1.InitResponse], error) {
