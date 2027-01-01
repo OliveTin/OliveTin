@@ -4,13 +4,14 @@ package executor
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"syscall"
 )
 
-func (e *Executor) Kill(execReq *InternalLogEntry) error {
+func killProcess(process *os.Process) error {
 	// A negative PID means to kill the whole process group. This is *nix specific behavior.
-	return syscall.Kill(-execReq.Process.Pid, syscall.SIGKILL)
+	return syscall.Kill(-process.Pid, syscall.SIGKILL)
 }
 
 func wrapCommandInShell(ctx context.Context, finalParsedCommand string) *exec.Cmd {

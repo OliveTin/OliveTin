@@ -376,6 +376,7 @@ func TestGeneratedActionIDChangesWithCommandAndAccess(t *testing.T) {
 	changed := map[string]*Action{
 		"shell":     {Title: "Secret", Shell: "echo public"},
 		"exec":      {Title: "Secret", Exec: []string{"echo", "private"}},
+		"execTool":  {Title: "Secret", ExecTool: &ExecToolConfig{Name: "k8s", Config: map[string]any{"image": "busybox"}}},
 		"acls":      {Title: "Secret", Shell: "echo private", Acls: []string{"guests"}},
 		"entity":    {Title: "Secret", Shell: "echo private", Entity: "server"},
 		"after":     {Title: "Secret", Shell: "echo private", ShellAfterCompleted: "echo done"},
@@ -452,4 +453,25 @@ func TestSanitizeLogOutputMaxBytes(t *testing.T) {
 	cfg.LogOutputMaxBytes = 4096
 	cfg.Sanitize()
 	assert.Equal(t, 4096, cfg.LogOutputMaxBytes)
+}
+
+func TestSanitizeActionExecutionMode(t *testing.T) {
+	t.Run("execTool with shell clears shell and exec", func(t *testing.T) {
+		a := &Action{Title: "Mixed", Shell: "echo hi", ExecTool: &ExecToolConfig{Name: "k8s", Config: map[string]any{"image": "busybox"}}}
+		sanitizeActionExecutionMode(a)
+		assert.Empty(t, a.Shell)
+		assert.Nil(t, a.Exec)
+		assert.NotNil(t, a.ExecTool)
+	})
+	t.Run("shell and exec keeps exec only", func(t *testing.T) {
+		a := &Action{Title: "Both", Shell: "echo hi", Exec: []string{"echo", "hi"}}
+		sanitizeActionExecutionMode(a)
+		assert.Empty(t, a.Shell)
+		assert.NotEmpty(t, a.Exec)
+	})
+	t.Run("execTool with empty name cleared", func(t *testing.T) {
+		a := &Action{Title: "Bad", ExecTool: &ExecToolConfig{Name: "", Config: map[string]any{}}}
+		sanitizeActionExecutionMode(a)
+		assert.Nil(t, a.ExecTool)
+	})
 }

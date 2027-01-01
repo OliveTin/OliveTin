@@ -81,3 +81,31 @@ func TestAppendSourceClearsLoadFailuresOnSuccessfulLoad(t *testing.T) {
 
 	assert.Nil(t, findStickyIssue(configissues.CodeConfigDecode))
 }
+
+func TestAppendSourceLoadsExecTool(t *testing.T) {
+	basePath := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(basePath, []byte(`
+actions:
+  - title: Ping in a pod
+    execTool:
+      name: k8s
+      config:
+        image: busybox
+        command: [ping, "{{ host }}"]
+        nodeSelector:
+          kubernetes.io/os: linux
+`), 0o644))
+
+	k := koanf.New(".")
+	require.NoError(t, k.Load(file.Provider(basePath), yaml.Parser()))
+	cfg := config.DefaultConfig()
+	require.NoError(t, config.AppendSource(cfg, k, basePath))
+	cfg.Sanitize()
+
+	require.Len(t, cfg.Actions, 1)
+	assert.Equal(t, &config.ExecToolConfig{Name: "k8s", Config: map[string]any{
+		"image":        "busybox",
+		"command":      []any{"ping", "{{ host }}"},
+		"nodeSelector": map[string]any{"kubernetes.io/os": "linux"},
+	}}, cfg.Actions[0].ExecTool)
+}

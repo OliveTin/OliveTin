@@ -79,8 +79,10 @@ type ExecutionRequest struct {
 	Justification           string
 	Tags                    []string
 	execArgs                []string
+	execToolPayload         []byte
 	TriggerDepth            int
 	useDirectExec           bool
+	useExecTool             bool
 	skipRequestRegistration bool
 }
 
@@ -154,7 +156,12 @@ type InternalLogEntry struct {
 	// into Output.
 	liveOutput *OutputStreamer
 
-	Arguments           map[string]string
+	Arguments map[string]string
+
+	// Attributes is the metadata an exec tool reported about its run, such as
+	// how to kill it.
+	Attributes map[string]string
+
 	ExecutionTrackingID string
 	BindingID           string
 	Justification       string
@@ -204,6 +211,7 @@ func cloneInternalLogEntry(entry *InternalLogEntry) *InternalLogEntry {
 	cloned.Output = entry.currentOutput()
 	cloned.liveOutput = nil
 	cloned.Arguments = maps.Clone(entry.Arguments)
+	cloned.Attributes = maps.Clone(entry.Attributes)
 	cloned.Tags = slices.Clone(entry.Tags)
 	cloned.Binding = cloneActionBinding(entry.Binding)
 
@@ -941,6 +949,10 @@ func parseActionForExecution(req *ExecutionRequest) bool {
 		return handleExecBranch(req)
 	}
 
+	if hasExecTool(req) {
+		return handleExecToolBranch(req)
+	}
+
 	return handleShellBranch(req)
 }
 
@@ -1209,7 +1221,7 @@ func commandExitCode(cmd *exec.Cmd) int {
 }
 
 func stepExec(req *ExecutionRequest) bool {
-	ctx, cancel := newTimeoutContext(context.Background(), time.Duration(req.Binding.Action.Timeout)*time.Second, req.executor)
+	ctx, cancel := newTimeoutContext(context.Background(), time.Duration(req.Binding.Action.Timeout)*time.Second, req.executor, req.attributes)
 	defer cancel()
 	streamer := &OutputStreamer{Req: req}
 	cmd := buildCommand(ctx, req)
@@ -1227,6 +1239,7 @@ func stepExec(req *ExecutionRequest) bool {
 	})
 	ctx.setProcess(cmd.Process)
 	waiterr := cmd.Wait()
+	flushExecToolOutput(cmd)
 	finalOutput := streamer.String()
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
 		entry.ExitCode = int32(commandExitCode(cmd))
@@ -1256,6 +1269,9 @@ func stepExec(req *ExecutionRequest) bool {
 }
 
 func buildCommand(ctx context.Context, req *ExecutionRequest) *exec.Cmd {
+	if req.useExecTool {
+		return wrapCommandExecTool(ctx, req.Binding.Action.ExecTool.Name)
+	}
 	if req.useDirectExec {
 		return wrapCommandDirect(ctx, req.execArgs)
 	}
@@ -1266,6 +1282,10 @@ func prepareCommand(cmd *exec.Cmd, streamer *OutputStreamer, req *ExecutionReque
 	cmd.Stdout = streamer
 	cmd.Stderr = streamer
 	cmd.Env = buildEnv(req.Arguments)
+
+	if req.useExecTool {
+		prepareExecToolCommand(cmd, streamer, req)
+	}
 
 	started := false
 	req.mutateLogEntry(func(entry *InternalLogEntry) {
@@ -1282,7 +1302,7 @@ func prepareCommand(cmd *exec.Cmd, streamer *OutputStreamer, req *ExecutionReque
 }
 
 func stepExecAfter(req *ExecutionRequest) bool {
-	ctx, cancel := newTimeoutContext(context.Background(), time.Duration(req.Binding.Action.Timeout)*time.Second, req.executor)
+	ctx, cancel := newTimeoutContext(context.Background(), time.Duration(req.Binding.Action.Timeout)*time.Second, req.executor, nil)
 	defer cancel()
 
 	var stdout bytes.Buffer
