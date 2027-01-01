@@ -159,6 +159,8 @@ func (m *metadataStreamFilter) takeMetadata(output []byte) []byte {
 			entry.Attributes = make(map[string]string)
 		}
 		maps.Copy(entry.Attributes, attrs)
+		// The tool's output must not choose which helper is run to kill it.
+		entry.Attributes["helper"] = m.req.Binding.Action.ExecTool.Name
 	})
 
 	return rest

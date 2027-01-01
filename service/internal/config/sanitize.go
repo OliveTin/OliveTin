@@ -747,6 +747,7 @@ func stableActionID(action *Action) string {
 // so changing any of these after a restart or reload hides its old logs
 // instead of letting the new definition's ACLs decide who sees them.
 type actionIdentity struct {
+	ExecTool            *ExecToolConfig `json:",omitempty"`
 	Title               string
 	Shell               string
 	ShellAfterCompleted string
@@ -774,6 +775,7 @@ func identityOfAction(action *Action) actionIdentity {
 		ShellAfterCompleted: action.ShellAfterCompleted,
 		Entity:              action.Entity,
 		Exec:                action.Exec,
+		ExecTool:            action.ExecTool,
 		Acls:                action.Acls,
 	}
 

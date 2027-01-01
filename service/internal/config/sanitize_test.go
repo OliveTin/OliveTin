@@ -376,6 +376,7 @@ func TestGeneratedActionIDChangesWithCommandAndAccess(t *testing.T) {
 	changed := map[string]*Action{
 		"shell":     {Title: "Secret", Shell: "echo public"},
 		"exec":      {Title: "Secret", Exec: []string{"echo", "private"}},
+		"execTool":  {Title: "Secret", ExecTool: &ExecToolConfig{Name: "k8s", Config: map[string]any{"image": "busybox"}}},
 		"acls":      {Title: "Secret", Shell: "echo private", Acls: []string{"guests"}},
 		"entity":    {Title: "Secret", Shell: "echo private", Entity: "server"},
 		"after":     {Title: "Secret", Shell: "echo private", ShellAfterCompleted: "echo done"},
